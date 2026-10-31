@@ -146,7 +146,7 @@ public class KeyBoxManager {
      */
     public static String validate(String xmlContent) {
         if (xmlContent == null || xmlContent.trim().isEmpty()) return "Keybox is empty";
-        if (unsafeXml(xmlContent)) return "Keybox is oversized or contains prohibited XML declarations";
+
         Map<String, KeyBox> checked = new java.util.HashMap<>();
         return new KeyBoxManager().parseInto(checked, xmlContent)
                 ? null : "Keybox is incomplete or contains invalid key material";

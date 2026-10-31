@@ -848,8 +848,7 @@ public final class AttestationUtils {
     }
 
     private static boolean isValidPatchDate(int year, int month, int day) {
-        return year >= 2024 && year <= java.time.Year.now().getValue()
-                && month >= 1 && month <= 12
+        return year >= 1 && year <= 9999 && month >= 1 && month <= 12
                 && day >= 1 && day <= java.time.YearMonth.of(year, month).lengthOfMonth();
     }
 
@@ -864,22 +863,7 @@ public final class AttestationUtils {
         }
         return isLong ? date[0] * 10000 + date[1] * 100 + date[2]
                 : date[0] * 100 + date[1];
-    }
 
-    private static int getFallbackPatchLevel(boolean isLong) {
-        // Match the (spoofed) build security patch so the attested level agrees with the
-        // OS the device reports; the current month is only a last resort. Prefer the PIF
-        // field: the post-processor runs in system_server where props are unspoofed.
-        String patch = spoofedBuildField("SECURITY_PATCH",
-                SystemProperties.get("ro.build.version.security_patch", ""));
-        if (patch != null && !patch.isEmpty()) {
-            Integer parsed = parsePatchLevel(patch, isLong);
-            if (parsed != null) return parsed;
-        }
-        java.time.YearMonth now = java.time.YearMonth.now(java.time.ZoneOffset.UTC);
-        int year = now.getYear();
-        int month = now.getMonthValue();
-        return isLong ? year * 10000 + month * 100 + 5 : year * 100 + month;
     }
 
     public static int convertPatchLevel(String patchString, boolean isLong) {
@@ -888,10 +872,10 @@ public final class AttestationUtils {
             return isLong ? date[0] * 10000 + date[1] * 100 + date[2]
                     : date[0] * 100 + date[1];
         }
-        // An unparseable patch string must not silently attest a stale 202404 date; fall
-        // back to the current month so a blank/absent value still passes STRONG integrity.
+        // Retain the previous fixed fallback instead of asserting today's date is a
+        // device security patch. Invalid configured patch levels are ignored above.
         Log.e(TAG, "Invalid patch level format: " + patchString);
-        return getFallbackPatchLevel(isLong);
+        return 202404;
     }
 
     public static byte[] computeModuleHash() {
