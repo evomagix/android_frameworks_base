@@ -47,7 +47,6 @@ import android.security.keystore.KeyProperties;
 import android.security.keystore.SecureKeyImportUnavailableException;
 import android.security.keystore.StrongBoxUnavailableException;
 import android.security.trickystore.CertificateGenerator;
-import android.security.trickystore.CertificateHacker;
 import android.security.trickystore.TrickyStoreService;
 import android.system.keystore2.Authorization;
 import android.system.keystore2.Domain;
@@ -63,7 +62,6 @@ import android.util.Log;
 
 import libcore.util.EmptyArray;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
@@ -78,7 +76,6 @@ import java.security.SecureRandom;
 import java.security.UnrecoverableKeyException;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateEncodingException;
-import java.security.cert.CertificateFactory;
 import java.security.spec.AlgorithmParameterSpec;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.NamedParameterSpec;
@@ -834,18 +831,16 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
             // Only attested, standard RSA/EC keys are eligible. Ordinary keys,
             // StrongBox keys, Curve25519 keys (XDH/Ed25519 normalize to EC but a
             // plain EC software keypair generator cannot express them),
-            // attest-key-rooted chains, internal hardware probes and oversized
-            // challenges must follow the stock Keystore path.
+            // attest-key-rooted chains and internal hardware probes must follow
+            // the stock Keystore path.
             final boolean eligible = mSpec.getAttestationChallenge() != null
-                    && mSpec.getAttestationChallenge().length
-                        <= MAX_ATTESTATION_CHALLENGE_SIZE_BYTES
                     && !mSpec.isStrongBoxBacked()
                     && (mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_EC
                         || mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_RSA)
                     && mAttestKeyDescriptor == null
                     && !isCurve25519(mEcCurveName)
-                    && !mEntryAlias.startsWith("TrickyStoreTeeCheck")
-                    && !mEntryAlias.startsWith("trickystore_attestation_key");
+                    && !"TrickyStoreTeeCheck".equals(mEntryAlias)
+                    && !"trickystore_attestation_key".equals(mEntryAlias);
             if (eligible) {
                 try {
                     if (ActivityThread.getPackageManager() != null) {
@@ -867,15 +862,9 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
             }
 
             if (needGenerate || needHack) {
-                // Prefer keystore2 generateKey so its reply carries the leaf;
-                // fall back to the software import only if it does not.
-                metadata = tryGenerateAttestedKey(
-                        descriptor, iSecurityLevel, flags, additionalEntropy);
-                if (metadata == null) {
-                    metadata = buildSoftwareAttestedKey(
-                            descriptor, iSecurityLevel, securityLevel, flags,
-                            requesterUid, packages);
-                }
+                metadata = buildSoftwareAttestedKey(
+                        descriptor, iSecurityLevel, securityLevel, flags,
+                        requesterUid, packages);
             } else {
                 metadata = iSecurityLevel.generateKey(descriptor,
                         mAttestKeyDescriptor,
@@ -916,29 +905,6 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
                 }
             }
         }
-    }
-
-    // keystore2-attested key if its reply carries a leaf, else null to fall back.
-    private KeyMetadata tryGenerateAttestedKey(
-            KeyDescriptor descriptor, KeyStoreSecurityLevel iSecurityLevel,
-            int flags, byte[] additionalEntropy) throws Exception {
-        try {
-            KeyMetadata metadata = iSecurityLevel.generateKey(descriptor,
-                    mAttestKeyDescriptor,
-                    constructKeyGenerationArguments(), flags, additionalEntropy);
-            if (metadata != null && metadata.certificate != null
-                    && metadata.certificate.length > 0) {
-                return metadata;
-            }
-        } catch (KeyStoreException e) {
-            Log.i(TAG, "Keystore attestation unavailable for " + mEntryAlias
-                    + "; using software fallback");
-        }
-        try {
-            mKeyStore.deleteKey(descriptor);
-        } catch (KeyStoreException ignored) {
-        }
-        return null;
     }
 
     private KeyMetadata buildSoftwareAttestedKey(
