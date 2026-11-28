@@ -336,23 +336,20 @@ public final class CertificateHacker {
      * Hardware-identity (attestation-ID) overrides, keyed by KeyMint tag number
      * (710 BRAND, 711 DEVICE, 712 PRODUCT, 716 MANUFACTURER, 717 MODEL).
      *
-     * These tags are cross-checked against the hardware-rooted RKP provisioning
-     * data, which cannot be spoofed, so they carry the real *_FOR_ATTESTATION
-     * device identity rather than the PIF-spoofed Build fields.
+     * PlayIntegritySpoofService spoofs the Build fields in the GMS process, so a
+     * re-signed hardware leaf must carry that same identity or the attestation
+     * cert and the GMS-visible Build fields would disagree. Each tag is overridden
+     * with the process's (possibly spoofed) Build value; empty values are left
+     * alone so the hardware identity passes through unchanged for those tags.
      */
     private static Map<Integer, byte[]> getAttestationIdOverrides() {
         Map<Integer, byte[]> overrides = new HashMap<>();
-        putIdentityOverride(overrides, 710, realAttestationId(Build.BRAND_FOR_ATTESTATION, Build.BRAND));
-        putIdentityOverride(overrides, 711, realAttestationId(Build.DEVICE_FOR_ATTESTATION, Build.DEVICE));
-        putIdentityOverride(overrides, 712, realAttestationId(Build.PRODUCT_FOR_ATTESTATION, Build.PRODUCT));
-        putIdentityOverride(overrides, 716, realAttestationId(Build.MANUFACTURER_FOR_ATTESTATION, Build.MANUFACTURER));
-        putIdentityOverride(overrides, 717, realAttestationId(Build.MODEL_FOR_ATTESTATION, Build.MODEL));
+        putIdentityOverride(overrides, 710, Build.BRAND);
+        putIdentityOverride(overrides, 711, Build.DEVICE);
+        putIdentityOverride(overrides, 712, Build.PRODUCT);
+        putIdentityOverride(overrides, 716, Build.MANUFACTURER);
+        putIdentityOverride(overrides, 717, Build.MODEL);
         return overrides;
-    }
-
-    private static String realAttestationId(String forAttestation, String fallback) {
-        return (forAttestation == null || forAttestation.isEmpty()
-                || "unknown".equalsIgnoreCase(forAttestation)) ? fallback : forAttestation;
     }
 
     private static void putIdentityOverride(Map<Integer, byte[]> overrides, int tag, String value) {
@@ -375,7 +372,7 @@ public final class CertificateHacker {
         }
 
         byte[] bootHash = rootOfTrustOctet(originalRootOfTrust, 3);
-        if (AttestationUtils.isNullOrZeroBootHash(bootHash)) {
+        if (bootHash == null) {
             bootHash = AttestationUtils.getBootHash();
         }
 
@@ -410,7 +407,8 @@ public final class CertificateHacker {
             new ASN1Integer(AttestationUtils.getOsVersion())));
         ordered.put(704, new DERTaggedObject(704, hackedRootOfTrust));
 
-        // Re-add the hardware identity tags dropped in hackCertificateChain().
+        // Re-add any hardware identity tags dropped in hackCertificateChain().
+        // Empty in this build (see getAttestationIdOverrides()).
         for (Map.Entry<Integer, byte[]> entry : attestationIdOverrides.entrySet()) {
             ordered.put(entry.getKey(), new DERTaggedObject(true, entry.getKey(),
                 new DEROctetString(entry.getValue())));
