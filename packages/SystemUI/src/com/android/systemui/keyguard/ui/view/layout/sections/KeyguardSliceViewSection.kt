@@ -125,6 +125,7 @@ constructor(
                 },
                 ConstraintSet.END,
             )
+            constrainWidth(R.id.keyguard_slice_view, ConstraintSet.MATCH_CONSTRAINT)
             constrainHeight(R.id.keyguard_slice_view, ConstraintSet.WRAP_CONTENT)
 
             connect(
