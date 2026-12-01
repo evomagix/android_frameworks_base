@@ -1526,14 +1526,16 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             if (uid == -1) return;
 
             if (ACTION_PACKAGE_ADDED.equals(action)) {
-                // update rules for UID, since it might be subject to
-                // global background data policy
-                // Clear the cache for the app
+                final boolean replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
                 synchronized (mUidRulesFirstLock) {
                     mInternetPermissionMap.delete(uid);
                     if (!hasInternetPermissionUL(uid) && !isSystemApp(uid)) {
                         Slog.i(TAG, "ACTION_PACKAGE_ADDED for uid=" + uid + ", no INTERNET");
                         addUidPolicy(uid, POLICY_REJECT_ALL);
+                    } else if (!replacing && UserHandle.isApp(uid)) {
+                        removeUidPolicy(uid, POLICY_REJECT_CELLULAR | POLICY_REJECT_WIFI
+
+                                | POLICY_REJECT_VPN | POLICY_REJECT_ALL);
                     }
                     updateRestrictionRulesForUidUL(uid);
                 }
@@ -3199,7 +3201,13 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 } else if (TAG_UID_POLICY.equals(tag)) {
                     int uid = readUidAttribute(in, forRestore, userId);
                     final int oldPolicy = mUidPolicy.get(uid, POLICY_NONE);
-                    final int policy = readIntAttribute(in, ATTR_POLICY);
+                    int policy = readIntAttribute(in, ATTR_POLICY);
+
+                    if (forRestore) {
+                        policy &= ~(POLICY_REJECT_CELLULAR | POLICY_REJECT_WIFI
+
+                                | POLICY_REJECT_VPN | POLICY_REJECT_ALL);
+                    }
 
                     if (UserHandle.isApp(uid)) {
                         if (forRestore) {
