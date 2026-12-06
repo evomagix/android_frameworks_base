@@ -6949,6 +6949,7 @@ public final class Settings {
          */
         public static final String LOCKSCREEN_WEATHER_HUMIDITY_INFO = "lockscreen_weather_humidity_info";
 
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
@@ -10493,7 +10494,6 @@ public final class Settings {
         @Readable
         public static final String RTT_CALLING_MODE = "rtt_calling_mode";
 
-        /**
         /**
          * Controls whether settings backup is enabled.
          * Type: int ( 0 = disabled, 1 = enabled )

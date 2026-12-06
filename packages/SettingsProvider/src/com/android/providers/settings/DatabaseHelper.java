@@ -2135,7 +2135,13 @@ class DatabaseHelper extends SQLiteOpenHelper {
 
             loadIntegerSetting(stmt, Settings.System.POINTER_SPEED,
                     R.integer.def_pointer_speed);
-
+            loadBooleanSetting(stmt, Settings.System.LOCKSCREEN_WEATHER_ENABLED,
+                    R.bool.def_lockscreen_weather_enabled);
+            loadBooleanSetting(stmt, Settings.System.LOCKSCREEN_WEATHER_LOCATION,
+                    R.bool.def_lockscreen_weather_location);
+            loadBooleanSetting(stmt, Settings.System.LOCKSCREEN_WEATHER_TEXT,
+                    R.bool.def_lockscreen_weather_text);
+                
             /*
              * IMPORTANT: Do not add any more upgrade steps here as the global,
              * secure, and system settings are no longer stored in a database

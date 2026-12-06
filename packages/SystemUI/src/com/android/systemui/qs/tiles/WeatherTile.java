@@ -33,7 +33,6 @@ import androidx.annotation.Nullable;
 import com.android.internal.logging.MetricsLogger;
 import com.android.internal.logging.nano.MetricsProto.MetricsEvent;
 import org.omnirom.omnijaws.client.OmniJawsClient;
-import com.android.internal.util.crdroid.Utils;
 import com.android.systemui.animation.Expandable;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
@@ -89,7 +88,7 @@ public class WeatherTile extends QSTileImpl<BooleanState> implements OmniJawsCli
 
     @Override
     public int getMetricsCategory() {
-        return MetricsEvent.CRDROID_SETTINGS;
+        return MetricsEvent.VIEW_UNKNOWN;
     }
 
     @Override
@@ -145,14 +144,14 @@ public class WeatherTile extends QSTileImpl<BooleanState> implements OmniJawsCli
         } else {
             PackageManager pm = mContext.getPackageManager();
             for (String app: ALTERNATIVE_WEATHER_APPS) {
-                if (Utils.isPackageInstalled(mContext, app)) {
+                if (isPackageInstalled(mContext, app)) {
                     Intent intent = pm.getLaunchIntentForPackage(app);
                     if (intent != null) {
                         mActivityStarter.postStartActivityDismissingKeyguard(intent, 0);
                     }
                 }
             }
-            if (Utils.isPackageInstalled(mContext, "com.google.android.googlequicksearchbox")) {
+            if (isPackageInstalled(mContext, "com.google.android.googlequicksearchbox")) {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.setData(Uri.parse("dynact://velour/weather/ProxyActivity"));
                 intent.setComponent(new ComponentName("com.google.android.googlequicksearchbox",
@@ -234,4 +233,12 @@ public class WeatherTile extends QSTileImpl<BooleanState> implements OmniJawsCli
         }
         refreshState();
     }
+    
+    private static boolean isPackageInstalled(Context context, String pkg) {
+        try {
+            return context.getPackageManager().getApplicationInfo(pkg, 0).enabled;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }     
 }
