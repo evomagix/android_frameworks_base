@@ -1529,7 +1529,8 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 final boolean replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
                 synchronized (mUidRulesFirstLock) {
                     mInternetPermissionMap.delete(uid);
-                    if (!hasInternetPermissionUL(uid) && !isSystemApp(uid)) {
+                    final String pkg = getPackageForUid(uid);
+                    if (mSystemReady && pkg != null && !hasInternetPermissionUL(uid) && !isSystemApp(uid)) {
                         Slog.i(TAG, "ACTION_PACKAGE_ADDED for uid=" + uid + ", no INTERNET");
                         addUidPolicy(uid, POLICY_REJECT_ALL);
                     } else if (!replacing && UserHandle.isApp(uid)) {
@@ -3279,7 +3280,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         final boolean isMigratingFromAtLeastAndroid12 = version >= VERSION_SUPPORTED_CARRIER_USAGE;
         if (!forRestore && lineageVersion < LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL
                 && isMigratingFromAtLeastAndroid12) {
-            migrateToPolicyRejectAll();
+            //migrateToPolicyRejectAll();
         }
     }
 
