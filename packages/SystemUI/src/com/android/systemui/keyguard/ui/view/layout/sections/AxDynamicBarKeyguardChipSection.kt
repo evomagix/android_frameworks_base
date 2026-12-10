@@ -38,7 +38,7 @@ private val HIDDEN_VIEW_IDS = listOf(
     R.id.notificationShelf,
     sharedR.id.bc_smartspace_view,
     R.id.keyguard_slice_view,
-    // DriftVaneOS: crDroid also hides its custom clock/weather/smartspace pager views here;
+    // CustomOS: crDroid also hides its custom clock/weather/smartspace pager views here;
     // LineageOS doesn't have those.
 )
 

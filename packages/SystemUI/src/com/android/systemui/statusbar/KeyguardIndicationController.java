@@ -296,7 +296,7 @@ public class KeyguardIndicationController {
     private final DeviceEntryBiometricSettingsInteractor mDeviceEntryBiometricSettingsInteractor;
     private AuthenticationFlags mAuthenticationFlags;
 
-    // DriftVaneOS: dynamic bar indication hooks (ported from crDroid / AxionOS)
+    // CustomOS: dynamic bar indication hooks (ported from crDroid / AxionOS)
     public interface IndicationListener {
         void onIndicationUpdated(int type, @Nullable CharSequence text);
     }

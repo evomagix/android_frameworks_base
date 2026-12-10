@@ -39,8 +39,8 @@ object DualShadeFlag {
     /** Whether the feature is enabled. */
     @JvmStatic
     inline val isEnabled
-        // DriftVaneOS: always allow Dual Shade so the user can pick separate or combined
-        // Quick Settings in DriftVane Enhancements (Settings.Secure.DUAL_SHADE).
+        // CustomOS: always allow Dual Shade so the user can pick separate or combined
+        // Quick Settings in Custom Enhancements (Settings.Secure.DUAL_SHADE).
         get() = SceneContainerFlag.isEnabled
 
     /**

@@ -26,10 +26,10 @@ class AxDynamicBarSettings @Inject constructor(
         const val KEY_KEYGUARD_BATTERY_CHIP_MODE = "ax_dynamic_bar_keyguard_battery_chip_mode"
         const val KEY_COMPACT_NOTIFICATIONS = "ax_dynamic_bar_compact_notifications"
 
-        // DriftVaneOS: one on/off Secure setting per event type, e.g. ax_dynamic_bar_event_media
+        // CustomOS: one on/off Secure setting per event type, e.g. ax_dynamic_bar_event_media
         const val KEY_EVENT_PREFIX = "ax_dynamic_bar_event_"
 
-        // DriftVaneOS defaults: only media and ongoing activities (calls, timers,
+        // CustomOS defaults: only media and ongoing activities (calls, timers,
         // recordings, navigation and other ongoing chips) are on out of the box.
         val DEFAULT_DISABLED_EVENTS = setOf(
             "sports", "bluetooth", "hotspot", "charging", "alarm", "ringer", "vpn",
@@ -117,9 +117,9 @@ class AxDynamicBarSettings @Inject constructor(
 
     private fun refresh() {
         _isEnabled.value =
-            secureSettings.getIntForUser(KEY_ENABLED, 1, UserHandle.USER_CURRENT) == 1 // DriftVaneOS: on by default
+            secureSettings.getIntForUser(KEY_ENABLED, 1, UserHandle.USER_CURRENT) == 1 // CustomOS: on by default
         _isKeyguardEnabled.value =
-            secureSettings.getIntForUser(KEY_KEYGUARD_ENABLED, 0, UserHandle.USER_CURRENT) == 1 // DriftVaneOS: off by default
+            secureSettings.getIntForUser(KEY_KEYGUARD_ENABLED, 0, UserHandle.USER_CURRENT) == 1 // CustomOS: off by default
         _keyguardBatteryChipMode.value =
             secureSettings.getIntForUser(KEY_KEYGUARD_BATTERY_CHIP_MODE, 1, UserHandle.USER_CURRENT)
         _compactNotifications.value =

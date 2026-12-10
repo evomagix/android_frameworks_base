@@ -334,7 +334,7 @@ abstract class SystemUICoreStartableModule {
         keyGestureEventInitializer: SysUIKeyGestureEventInitializer
     ): CoreStartable
 
-    // DriftVaneOS: dynamic bar, ported from crDroid (originally by AxionOS / rmp22)
+    // CustomOS: dynamic bar, ported from crDroid (originally by AxionOS / rmp22)
     @Binds
     @IntoMap
     @ClassKey(AxDynamicBarManager::class)

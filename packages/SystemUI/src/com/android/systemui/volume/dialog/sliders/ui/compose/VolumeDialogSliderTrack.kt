@@ -82,7 +82,7 @@ fun SliderTrack(
     Layout(
         measurePolicy = measurePolicy,
         content = {
-            // DriftVaneOS: custom volume styles (designs from RisingOS)
+            // CustomOS: custom volume styles (designs from RisingOS)
             if (volumeStyle == VOLUME_STYLE_STOCK) {
                 SliderDefaults.Track(
                     sliderState = sliderState,

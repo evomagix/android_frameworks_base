@@ -1,8 +1,8 @@
 //
-// SPDX-FileCopyrightText: DriftVaneOS
+// SPDX-FileCopyrightText: CustomOS
 // SPDX-License-Identifier: Apache-2.0
 //
-// DriftVane lock screen clocks, loaded by SystemUI as a clock plugin.
+// Custom lock screen clocks, loaded by SystemUI as a clock plugin.
 // Every clock exposes sliders/toggles in Wallpaper & style.
 //
 
@@ -11,7 +11,7 @@ package {
 }
 
 android_app {
-    name: "DriftVaneClocks",
+    name: "CustomClocks",
     manifest: "AndroidManifest.xml",
     srcs: ["src/**/*.kt"],
     resource_dirs: ["res"],

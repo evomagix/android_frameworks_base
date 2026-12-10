@@ -61,7 +61,7 @@ public class KeyguardIndicationTextView extends DoubleShadowTextView {
 
     private Animator mLastAnimator;
 
-    // DriftVaneOS: lets the dynamic bar hide lockscreen indications while it shows them
+    // CustomOS: lets the dynamic bar hide lockscreen indications while it shows them
     public void setSuppressVisibility(boolean suppress) {
         mSuppressVisibility = suppress;
         if (suppress) {

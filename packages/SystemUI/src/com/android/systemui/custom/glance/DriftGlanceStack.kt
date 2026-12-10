@@ -1,9 +1,9 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.driftvane.glance
+package com.android.systemui.custom.glance
 
 import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState

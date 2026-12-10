@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -12,9 +12,9 @@ import androidx.constraintlayout.widget.ConstraintSet
 import com.android.axion.compose.host.AxComposeView
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.dagger.qualifiers.Application
-import com.android.systemui.driftvane.glance.DriftGlanceRepository
-import com.android.systemui.driftvane.glance.DriftGlanceStack
-import com.android.systemui.driftvane.glance.DriftGlanceStackMaxHeight
+import com.android.systemui.custom.glance.DriftGlanceRepository
+import com.android.systemui.custom.glance.DriftGlanceStack
+import com.android.systemui.custom.glance.DriftGlanceStackMaxHeight
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.res.R
@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
- * DriftVaneOS: the glance stack. Swipeable cards (music, battery, next alarm) that sit right
+ * CustomOS: the glance stack. Swipeable cards (music, battery, next alarm) that sit right
  * below the fingerprint icon (which is drawn over the under-display sensor) and above the
  * bottom shortcut buttons.
  */
@@ -40,7 +40,7 @@ constructor(
     private val blueprintInteractor: Lazy<KeyguardBlueprintInteractor>,
 ) : KeyguardSection() {
 
-    private val viewId = R.id.driftvane_glance_stack
+    private val viewId = R.id.custom_glance_stack
     private var settingJob: Job? = null
 
     private fun dp(v: Float): Int = (v * context.resources.displayMetrics.density + 0.5f).toInt()

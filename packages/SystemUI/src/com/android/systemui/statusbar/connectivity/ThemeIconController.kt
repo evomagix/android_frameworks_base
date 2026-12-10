@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * DriftVaneOS: the small part of crDroid's ThemeIconController that the themed battery needs.
+ * CustomOS: the small part of crDroid's ThemeIconController that the themed battery needs.
  * [themeVersion] goes up when the theme (e.g. a battery style overlay) changes, so the battery
  * re-reads its shape from resources.
  */

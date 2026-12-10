@@ -92,8 +92,8 @@ public interface VolumeModule {
     VolumeDialogPluginComponentFactory bindVolumeDialogPluginComponentFactory(
             VolumeDialogPluginComponent.Factory impl);
 
-    /** DriftVaneOS: the AxionOS volume panel by default, the stock dialog when turned off. */
-    String DRIFTVANE_AXION_VOLUME = "driftvane_axion_volume";
+    /** CustomOS: the AxionOS volume panel by default, the stock dialog when turned off. */
+    String CUSTOM_AXION_VOLUME = "custom_axion_volume";
 
     @Provides
     static VolumeDialog provideVolumeDialog(
@@ -101,7 +101,7 @@ public interface VolumeModule {
             Lazy<AxionVolumeDialogPlugin> axionVolumeDialogPlugin,
             Lazy<VolumeDialogPlugin> volumeDialogPlugin) {
         final boolean useAxion = Settings.Secure.getInt(
-                context.getContentResolver(), DRIFTVANE_AXION_VOLUME, 1) != 0;
+                context.getContentResolver(), CUSTOM_AXION_VOLUME, 1) != 0;
         return useAxion ? axionVolumeDialogPlugin.get() : volumeDialogPlugin.get();
     }
 }

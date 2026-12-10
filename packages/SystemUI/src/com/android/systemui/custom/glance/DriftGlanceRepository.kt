@@ -1,9 +1,9 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.driftvane.glance
+package com.android.systemui.custom.glance
 
 import android.app.AlarmManager
 import android.content.Context
@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 
-/** DriftVaneOS: data for the lock screen glance stack (music, battery, next alarm). */
+/** CustomOS: data for the lock screen glance stack (music, battery, next alarm). */
 @SysUISingleton
 class DriftGlanceRepository
 @Inject
@@ -56,7 +56,7 @@ constructor(
     companion object {
         private const val TAG = "DriftGlance"
         /** Secure setting, 1 = show the glance stack on the lock screen (default). */
-        const val KEY_ENABLED = "driftvane_lockscreen_glance"
+        const val KEY_ENABLED = "custom_lockscreen_glance"
     }
 
     data class Battery(val level: Int, val plugged: Boolean, val full: Boolean)

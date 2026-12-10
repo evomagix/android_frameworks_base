@@ -351,7 +351,7 @@ private fun VolumeSlider(
     }
 }
 
-/** DriftVaneOS: AuroraOSP-style track: a thin accent pill that fills from the bottom,
+/** CustomOS: AuroraOSP-style track: a thin accent pill that fills from the bottom,
  *  with a column of dots marking the empty part. Nothing else, no thumb. */
 @Composable
 private fun AuroraTrack(fraction: Float) {

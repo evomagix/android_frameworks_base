@@ -1,9 +1,9 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.driftvane.qs
+package com.android.systemui.custom.qs
 
 import android.database.ContentObserver
 import android.os.Handler
@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * DriftVaneOS: "Classic" Quick Settings (Android 13 style): every tile big, two per row, the whole
+ * CustomOS: "Classic" Quick Settings (Android 13 style): every tile big, two per row, the whole
  * tile filled with the accent color when on, one corner shape. Read from Compose.
  */
 object DriftQsStyle {
@@ -40,7 +40,7 @@ constructor(
     companion object {
         private const val TAG = "DriftQsStyle"
         /** Secure setting, 1 = Classic Quick Settings (default), 0 = stock. */
-        const val KEY_CLASSIC = "driftvane_qs_classic"
+        const val KEY_CLASSIC = "custom_qs_classic"
     }
 
     private val _classic = MutableStateFlow(read())

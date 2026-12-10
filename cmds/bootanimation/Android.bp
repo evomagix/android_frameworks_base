@@ -83,7 +83,7 @@ cc_library_shared {
 
     srcs: [
         "BootAnimation.cpp",
-        "DriftVaneHaptics.cpp",
+        "CustomHaptics.cpp",
     ],
 
     shared_libs: [
@@ -95,7 +95,7 @@ cc_library_shared {
         "libgui",
     ],
 
-    // DriftVaneOS: boot animation haptics
+    // CustomOS: boot animation haptics
     static_libs: [
         "android.hardware.vibrator-V2-ndk",
     ],

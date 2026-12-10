@@ -89,7 +89,7 @@ constructor(
             batteryChargingPopupMenuSection.getOrNull(),
             defaultStatusBarSection,
             defaultNotificationStackScrollLayoutSection,
-            driftGlanceStackSection, // DriftVaneOS: after notifications, so it can end them above the stack
+            driftGlanceStackSection, // CustomOS: after notifications, so it can end them above the stack
             aodNotificationIconsSection,
             aodPromotedNotificationSection,
             smartspaceSection,

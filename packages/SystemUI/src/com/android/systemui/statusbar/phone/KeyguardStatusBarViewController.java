@@ -524,7 +524,7 @@ public class KeyguardStatusBarViewController extends ViewController<KeyguardStat
         if (Flags.bouncerUiRevamp()) {
             collectFlow(mView, mKeyguardInteractor.primaryBouncerShowing, x -> updateViewState());
         }
-        // DriftVaneOS: feed the carrier name to the dynamic bar's lockscreen chip
+        // CustomOS: feed the carrier name to the dynamic bar's lockscreen chip
         TextView carrierLabel = mView.findViewById(R.id.keyguard_carrier_text);
         if (carrierLabel != null) {
             carrierLabel.addTextChangedListener(new android.text.TextWatcher() {

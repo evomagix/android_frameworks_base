@@ -1,9 +1,9 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.driftvane
+package com.android.systemui.custom
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,12 +15,12 @@ import android.os.Process
 import android.util.Log
 
 /**
- * DriftVaneOS: "Restart SystemUI" from DriftVane Enhancements. Settings sends
+ * CustomOS: "Restart SystemUI" from Custom Enhancements. Settings sends
  * [ACTION_RESTART]; only apps holding the STATUS_BAR permission (system apps) can send it.
  * SystemUI exits and Android starts it again right away (it's a persistent app).
  */
 object DriftSystemUiRestart {
-    const val ACTION_RESTART = "org.driftvane.action.RESTART_SYSTEMUI"
+    const val ACTION_RESTART = "org.custom.action.RESTART_SYSTEMUI"
     private const val TAG = "DriftSystemUiRestart"
     private var registered = false
 

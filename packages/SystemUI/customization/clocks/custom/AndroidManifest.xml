@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-     SPDX-FileCopyrightText: DriftVaneOS
+     SPDX-FileCopyrightText: CustomOS
      SPDX-License-Identifier: Apache-2.0
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-        package="org.driftvane.clocks">
+        package="org.custom.clocks">
 
     <uses-permission android:name="com.android.systemui.permission.PLUGIN" />
 
-    <application android:label="DriftVane Clocks">
+    <application android:label="Custom Clocks">
         <service
-            android:name="org.driftvane.clocks.DriftClockProvider"
+            android:name="org.custom.clocks.DriftClockProvider"
             android:directBootAware="true"
             android:exported="true">
             <intent-filter>

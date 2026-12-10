@@ -1,9 +1,9 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package org.driftvane.clocks
+package org.custom.clocks
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -26,9 +26,9 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
 
 /** Clock ids, defaults and the sliders/toggles each one gets in Wallpaper & style. */
 object DriftClocks {
-    const val TALL = "DRIFTVANE_TALL"
-    const val GLASS = "DRIFTVANE_GLASS"
-    const val FLOW = "DRIFTVANE_FLOW"
+    const val TALL = "CUSTOM_TALL"
+    const val GLASS = "CUSTOM_GLASS"
+    const val FLOW = "CUSTOM_FLOW"
     val ALL = listOf(TALL, GLASS, FLOW)
 
     fun defaults(id: String): DriftStyle = when (id) {
@@ -105,13 +105,13 @@ class DriftClockProvider : ClockProviderPlugin {
 
     override fun createClock(ctx: Context, settings: ClockSettings): ClockController {
         val id = settings.clockId ?: DriftClocks.TALL
-        require(id in DriftClocks.ALL) { "$id unsupported by DriftVane clocks" }
+        require(id in DriftClocks.ALL) { "$id unsupported by Custom clocks" }
         return DriftClockController(ctx, pluginCtx, settings, id)
     }
 
     override fun getClockPickerConfig(settings: ClockSettings): ClockPickerConfig {
         val id = settings.clockId ?: DriftClocks.TALL
-        require(id in DriftClocks.ALL) { "$id unsupported by DriftVane clocks" }
+        require(id in DriftClocks.ALL) { "$id unsupported by Custom clocks" }
         return ClockPickerConfig(
             id,
             DriftClocks.name(pluginCtx, id),

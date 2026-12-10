@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  *
  * Volume slider styles for the Android 17 volume dialog.

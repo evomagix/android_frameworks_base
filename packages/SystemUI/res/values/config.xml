@@ -552,8 +552,8 @@
     <!-- SystemUI Plugins that can be loaded on user builds. -->
     <string-array name="config_pluginAllowlist" translatable="false">
         <item>com.android.systemui</item>
-        <!-- DriftVaneOS lock screen clocks -->
-        <item>org.driftvane.clocks</item>
+        <!-- CustomOS lock screen clocks -->
+        <item>org.custom.clocks</item>
     </string-array>
 
     <!-- Launcher package name for overlaying icons. -->
@@ -582,7 +582,7 @@
     <string-array name="config_statusBarIconsToExclude" translatable="false">
         <item>@*android:string/status_bar_rotate</item>
         <item>@*android:string/status_bar_headset</item>
-        <!-- DriftVaneOS: vibrate and mute icons off by default -->
+        <!-- CustomOS: vibrate and mute icons off by default -->
         <item>@*android:string/status_bar_volume</item>
         <item>@*android:string/status_bar_mute</item>
     </string-array>

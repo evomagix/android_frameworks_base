@@ -4,7 +4,7 @@ import android.content.Context
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
-import com.android.systemui.driftvane.DriftBootTick
+import com.android.systemui.custom.DriftBootTick
 import javax.inject.Inject
 
 @SysUISingleton
@@ -17,10 +17,10 @@ constructor(
 ) : CoreStartable {
 
     override fun start() {
-        // DriftVaneOS: one subtle tick while the boot animation is loading
+        // CustomOS: one subtle tick while the boot animation is loading
         DriftBootTick.onSystemUiStart(context)
-        // DriftVaneOS: "Restart SystemUI" button in DriftVane Enhancements
-        com.android.systemui.driftvane.DriftSystemUiRestart.register(context)
+        // CustomOS: "Restart SystemUI" button in Custom Enhancements
+        com.android.systemui.custom.DriftSystemUiRestart.register(context)
         viewModel.interactor.init()
         expandedPanel.init()
     }

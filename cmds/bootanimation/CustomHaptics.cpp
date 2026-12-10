@@ -1,18 +1,18 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// DriftVaneOS: haptics for the boot animation.
+// CustomOS: haptics for the boot animation.
 //   part0 frame 24: DRIFT crashes down        -> strong hit
 //   part0 frame 86: VANE smashes into it      -> strong hit
 //   (the one subtle tick while loading comes from SystemUI when it starts)
 // Talks to the vibrator HAL directly (the framework isn't up yet). If anything is missing,
 // it does nothing.
 
-#define LOG_TAG "DriftVaneHaptics"
+#define LOG_TAG "CustomHaptics"
 
-#include "DriftVaneHaptics.h"
+#include "CustomHaptics.h"
 
 #include <aidl/android/hardware/vibrator/IVibrator.h>
 #include <android/binder_manager.h>
@@ -75,7 +75,7 @@ void buzz(bool strong) {
 
 } // namespace
 
-void driftVaneBootHaptics(size_t partIdx, int repeatIdx, size_t frameIdxInPart) {
+void customBootHaptics(size_t partIdx, int repeatIdx, size_t frameIdxInPart) {
     // The subtle "loading" tick comes from SystemUI (Android's vibrator service), so the boot
     // vibrates for sure even if the HAL isn't reachable from here.
     if (partIdx == 0 && repeatIdx == 0 &&

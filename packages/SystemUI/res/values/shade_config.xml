@@ -36,7 +36,7 @@
     <!--
     Whether Dual Shade should be enabled in the absence of an explicit preference set by the user.
     -->
-    <!-- DriftVaneOS: combined by default, separate is opt-in -->
+    <!-- CustomOS: combined by default, separate is opt-in -->
     <bool name="config_dualShadeEnabledByDefault">false</bool>
 
    <!--

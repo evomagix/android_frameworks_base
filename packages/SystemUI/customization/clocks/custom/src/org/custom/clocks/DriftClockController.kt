@@ -1,9 +1,9 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package org.driftvane.clocks
+package org.custom.clocks
 
 import android.content.Context
 import android.graphics.Color

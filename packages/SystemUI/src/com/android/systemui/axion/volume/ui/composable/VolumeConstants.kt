@@ -49,7 +49,7 @@ internal val ContentSpacingSmall = 8.dp
 
 internal const val MaxVisibleSliders = 5
 
-// DriftVaneOS: AuroraOSP-style collapsed panel
+// CustomOS: AuroraOSP-style collapsed panel
 internal val AuroraTrackWidth = 12.dp
 internal val AuroraDotRadius = 1.5.dp
 internal val AuroraDotSpacing = 9.dp

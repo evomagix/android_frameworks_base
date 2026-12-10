@@ -89,7 +89,7 @@ fun RingerCircleButton(
     }
 }
 
-/** DriftVaneOS: AuroraOSP-style ringer bubble: solid black circle, plain white icon. */
+/** CustomOS: AuroraOSP-style ringer bubble: solid black circle, plain white icon. */
 @Composable
 fun AuroraRingerButton(
     ringerMode: AxionRingerMode,

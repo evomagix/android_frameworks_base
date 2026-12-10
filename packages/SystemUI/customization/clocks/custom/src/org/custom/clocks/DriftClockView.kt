@@ -1,9 +1,9 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package org.driftvane.clocks
+package org.custom.clocks
 
 import android.content.Context
 import android.graphics.Canvas
@@ -23,7 +23,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** Every knob a DriftVane clock has. Values come from the Wallpaper & style sliders. */
+/** Every knob a Custom clock has. Values come from the Wallpaper & style sliders. */
 data class DriftStyle(
     val weight: Float = 700f,      // 100..1000
     val width: Float = 100f,       // 25..151 (percent)

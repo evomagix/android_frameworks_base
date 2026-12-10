@@ -422,7 +422,7 @@ private fun addStartSideComposable(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                     )
                     .apply {
-                        // DriftVaneOS: always center so the dynamic bar chip lines up
+                        // CustomOS: always center so the dynamic bar chip lines up
                         gravity = android.view.Gravity.CENTER_VERTICAL
                     }
 
@@ -516,7 +516,7 @@ private fun addStartSideComposable(
                         )
                     }
 
-                // DriftVaneOS: dynamic bar chip (ported from crDroid)
+                // CustomOS: dynamic bar chip (ported from crDroid)
                 val axEnabled by axDynamicBarChipViewModel.interactor.settings.isEnabled.collectAsState()
                 if (axEnabled) {
                     AxDynamicBarChip(

@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * DriftVaneOS: crDroid feeds sports scores and "Now Playing" into the dynamic bar from its
+ * CustomOS: crDroid feeds sports scores and "Now Playing" into the dynamic bar from its
  * QuickLook service, which LineageOS does not have. This keeps the same API so the rest of the
  * dynamic bar is unchanged, but never produces sports / now-playing events.
  */

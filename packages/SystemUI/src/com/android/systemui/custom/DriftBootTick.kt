@@ -1,9 +1,9 @@
 /*
- * SPDX-FileCopyrightText: DriftVaneOS
+ * SPDX-FileCopyrightText: CustomOS
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.driftvane
+package com.android.systemui.custom
 
 import android.content.Context
 import android.os.SystemProperties
@@ -13,7 +13,7 @@ import android.os.VibratorManager
 import android.util.Log
 
 /**
- * DriftVaneOS: the one subtle tick while the boot animation is loading. SystemUI starts during
+ * CustomOS: the one subtle tick while the boot animation is loading. SystemUI starts during
  * that part of the boot, and Android's vibrator service is already up, so this always works
  * (the boot animation itself adds the two hard hits on DRIFT and VANE).
  */

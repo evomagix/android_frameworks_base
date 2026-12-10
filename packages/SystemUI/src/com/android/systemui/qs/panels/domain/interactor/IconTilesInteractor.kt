@@ -19,7 +19,7 @@ package com.android.systemui.qs.panels.domain.interactor
 import com.android.internal.logging.UiEventLogger
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
-import com.android.systemui.driftvane.qs.DriftQsStyleRepository
+import com.android.systemui.custom.qs.DriftQsStyleRepository
 import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.core.LogLevel
 import com.android.systemui.qs.QSEditEvent
@@ -57,7 +57,7 @@ constructor(
             .stateIn(scope, SharingStarted.Eagerly, repo.defaultLargeTiles)
 
     /**
-     * The large tiles to show. DriftVaneOS: with Classic Quick Settings on, every tile is large
+     * The large tiles to show. CustomOS: with Classic Quick Settings on, every tile is large
      * (two per row); the user's own pick is kept for when Classic is turned off.
      */
     val largeTilesSpecs: StateFlow<Set<TileSpec>> =

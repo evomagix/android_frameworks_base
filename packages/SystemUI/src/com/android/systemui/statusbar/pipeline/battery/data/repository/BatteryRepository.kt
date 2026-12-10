@@ -315,7 +315,7 @@ constructor(
         merge(
             batteryStyleSettingsFlow,
             configurationController.onThemeChanged.map {
-                // DriftVaneOS: a battery style overlay changed; redraw the battery
+                // CustomOS: a battery style overlay changed; redraw the battery
                 com.android.systemui.statusbar.connectivity.ThemeIconController.bump()
                 readBatteryIconStyle(context)
             },

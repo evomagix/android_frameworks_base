@@ -71,7 +71,7 @@ constructor(
 
     private var animatedIconDrawable: AnimatedStateListDrawable = AnimatedStateListDrawable()
 
-    // DriftVaneOS: swappable fingerprint icon (Settings.System driftvane_fp_icon)
+    // CustomOS: swappable fingerprint icon (Settings.System custom_fp_icon)
     private val fpDrawable: DrawableWrapper =
         object : DrawableWrapper(context.getDrawable(R.drawable.ic_fingerprint)!!) {}
     private val fpObserver =
@@ -296,7 +296,7 @@ constructor(
         super.onDetachedFromWindow()
     }
 
-    /** DriftVaneOS: pick the fingerprint icon style; 0 keeps the stock icon. */
+    /** CustomOS: pick the fingerprint icon style; 0 keeps the stock icon. */
     private fun applyFingerprintStyle() {
         val style = runCatching {
             Settings.System.getIntForUser(context.contentResolver, FP_STYLE_KEY, 0, UserHandle.USER_CURRENT)
@@ -347,5 +347,5 @@ constructor(
     }
 }
 
-/** DriftVaneOS: Settings.System key for the lock screen fingerprint icon style. */
-private const val FP_STYLE_KEY = "driftvane_fp_icon"
+/** CustomOS: Settings.System key for the lock screen fingerprint icon style. */
+private const val FP_STYLE_KEY = "custom_fp_icon"

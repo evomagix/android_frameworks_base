@@ -36,7 +36,7 @@ constructor(@Application private val context: Context) {
     }
 
     /**
-     * DriftVaneOS: the volume dialog is horizontal at the top of the screen (TouchWiz style) when
+     * CustomOS: the volume dialog is horizontal at the top of the screen (TouchWiz style) when
      * the user turns it on, or when the platform feature asks for it.
      */
     fun isVolumeDialogVertical(): Boolean {
@@ -51,6 +51,6 @@ constructor(@Application private val context: Context) {
     }
 
     companion object {
-        const val KEY_VOLUME_PANEL_TOP = "driftvane_volume_panel_top"
+        const val KEY_VOLUME_PANEL_TOP = "custom_volume_panel_top"
     }
 }

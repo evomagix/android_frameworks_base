@@ -297,7 +297,7 @@ private fun ContentScope.CollapsedPanelContent(
                 .requiredWidth(CollapsedPanelWidth)
                 .pointerInput(Unit) { detectTapGestures {} }
         ) {
-            // DriftVaneOS: AuroraOSP layout: ringer in its own bubble, then a black pill with
+            // CustomOS: AuroraOSP layout: ringer in its own bubble, then a black pill with
             // the dotted track, the stream icon under it and the expand arrow at the bottom.
             AuroraRingerButton(
                 ringerMode = ringerMode,
