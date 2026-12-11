@@ -91,6 +91,7 @@ import com.android.systemui.util.settings.SecureSettings;
 
 import com.google.ux.material.libmonet.dynamiccolor.DynamicColor;
 import com.google.ux.material.libmonet.dynamiccolor.MaterialDynamicColors;
+import com.google.ux.material.libmonet.hct.Hct;
 
 import kotlinx.coroutines.flow.Flow;
 import kotlinx.coroutines.flow.StateFlow;
@@ -547,6 +548,35 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                 },
                 UserHandle.USER_ALL);
 
+        ContentObserver customMonetObserver = new ContentObserver(mBgHandler) {
+            @Override
+            public void onChange(boolean selfChange, Collection<Uri> collection, int flags,
+                    int userId) {
+                if (mUserTracker.getUserId() != userId) {
+                    return;
+                }
+                if (!mDeviceProvisionedController.isUserSetup(userId)) {
+                    mDeferredThemeEvaluation = true;
+                    return;
+                }
+                reevaluateSystemTheme(true /* forceReload */);
+            }
+        };
+        for (String monetKey : new String[]{
+                "custom_monet_style",
+                "custom_monet_accent_enabled",
+                "custom_monet_accent_color",
+                "custom_monet_chroma_factor",
+                "custom_monet_luminance_factor",
+                "custom_monet_tint_background"
+        }) {
+            mSecureSettings.registerContentObserverForUserSync(
+                    Settings.Secure.getUriFor(monetKey),
+                    false,
+                    customMonetObserver,
+                    UserHandle.USER_ALL);
+        }
+
         // All wallpaper color and keyguard logic only applies when Monet is enabled.
         if (!mIsMonetEnabled) {
             return;
@@ -654,9 +684,16 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     }
 
     private void reevaluateSystemTheme(boolean forceReload) {
-        final WallpaperColors currentColors = mCurrentColors.get(mUserTracker.getUserId());
+        final int currentUserId = mUserTracker.getUserId();
+        final WallpaperColors currentColors = mCurrentColors.get(currentUserId);
+        final boolean customAccentEnabled = mSecureSettings.getIntForUser(
+                "custom_monet_accent_enabled", 0, currentUserId) == 1;
+        final int customAccentColor = mSecureSettings.getIntForUser(
+                "custom_monet_accent_color", ColorScheme.GOOGLE_BLUE, currentUserId);
         final int mainColor;
-        if (currentColors == null) {
+        if (customAccentEnabled) {
+            mainColor = customAccentColor;
+        } else if (currentColors == null) {
             mainColor = Color.TRANSPARENT;
         } else {
             mainColor = getNeutralColor(currentColors);
@@ -728,15 +765,47 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         assignColorsToOverlay(mDynamicOverlay, DynamicColors.getCustomColorsMapped());
     }
 
+    private int transformMonetColor(int argb, String tokenName) {
+        final int userId = mUserTracker.getUserId();
+        final float chromaFactor = mSecureSettings.getIntForUser(
+                "custom_monet_chroma_factor", 100, userId) / 100.0f;
+        final float luminanceFactor = mSecureSettings.getIntForUser(
+                "custom_monet_luminance_factor", 100, userId) / 100.0f;
+        final boolean tintBackground = mSecureSettings.getIntForUser(
+                "custom_monet_tint_background", 1, userId) == 1;
+
+        boolean isNeutralToken = tokenName.startsWith("neutral")
+                || tokenName.contains("surface")
+                || tokenName.contains("background")
+                || tokenName.contains("outline");
+
+        if (chromaFactor == 1.0f && luminanceFactor == 1.0f && (tintBackground || !isNeutralToken)) {
+            return argb;
+        }
+
+        Hct hct = Hct.fromInt(argb);
+        double newChroma = hct.getChroma() * chromaFactor;
+        if (!tintBackground && isNeutralToken) {
+            newChroma = 0.0;
+        }
+        double newTone = Math.max(0.0, Math.min(100.0, hct.getTone() * luminanceFactor));
+        return Hct.from(hct.getHue(), newChroma, newTone).toInt();
+    }
+
     private void assignColorsToOverlay(FabricatedOverlay overlay,
             List<Pair<String, DynamicColor>> colors) {
         colors.forEach(p -> {
             String prefix = "android:color/system_" + p.first;
 
+            int lightArgb = transformMonetColor(
+                    p.second.getArgb(mLightColorScheme.getMaterialScheme()), p.first);
+            int darkArgb = transformMonetColor(
+                    p.second.getArgb(mDarkColorScheme.getMaterialScheme()), p.first);
+
             overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
-                    p.second.getArgb(mLightColorScheme.getMaterialScheme()), null);
+                    lightArgb, null);
             overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
-                    p.second.getArgb(mDarkColorScheme.getMaterialScheme()), null);
+                    darkArgb, null);
         });
     }
 
@@ -805,9 +874,15 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
             }
         }
 
+        final boolean customAccentActive = mSecureSettings.getIntForUser(
+                "custom_monet_accent_enabled", 0, currentUser) == 1;
         // Let's generate system overlay if the style picker decided to override it.
         OverlayIdentifier systemPalette = categoryToPackage.get(OVERLAY_CATEGORY_SYSTEM_PALETTE);
-        if (mIsMonetEnabled && systemPalette != null && systemPalette.getPackageName() != null) {
+        if (mIsMonetEnabled && customAccentActive) {
+            categoryToPackage.remove(OVERLAY_CATEGORY_SYSTEM_PALETTE);
+            categoryToPackage.remove(OVERLAY_CATEGORY_ACCENT_COLOR);
+            categoryToPackage.remove(OVERLAY_CATEGORY_DYNAMIC_COLOR);
+        } else if (mIsMonetEnabled && systemPalette != null && systemPalette.getPackageName() != null) {
             try {
                 String colorString = systemPalette.getPackageName().toLowerCase();
                 if (!colorString.startsWith("#")) {
@@ -897,7 +972,18 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                 Arrays.asList(ThemeStyle.EXPRESSIVE,
                         ThemeStyle.SPRITZ, ThemeStyle.TONAL_SPOT, ThemeStyle.FRUIT_SALAD,
                         ThemeStyle.RAINBOW, ThemeStyle.VIBRANT,
-                        ThemeStyle.MONOCHROMATIC));
+                        ThemeStyle.MONOCHROMATIC, ThemeStyle.CMF));
+
+        final String customStyle = mSecureSettings.getStringForUser(
+                "custom_monet_style", mUserTracker.getUserId());
+        if (!TextUtils.isEmpty(customStyle) && !"AUTO".equals(customStyle)) {
+            try {
+                int parsed = ThemeStyle.valueOf(customStyle);
+                if (validStyles.contains(parsed)) {
+                    return parsed;
+                }
+            } catch (IllegalArgumentException ignored) { }
+        }
 
         @ThemeStyle.Type int style = mThemeStyle;
         final String overlayPackageJson = mSecureSettings.getStringForUser(
