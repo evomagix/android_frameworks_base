@@ -466,7 +466,7 @@ package android.os {
   }
 
   public static class Build.VERSION {
-    field public static final int DEVICE_INITIAL_SDK_INT;
+    field public static int DEVICE_INITIAL_SDK_INT;
   }
 
   public final class Bundle extends android.os.BaseBundle implements Cloneable android.os.Parcelable {

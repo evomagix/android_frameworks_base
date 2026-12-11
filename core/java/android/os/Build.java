@@ -59,17 +59,46 @@ import java.util.stream.Collectors;
 public class Build {
     private static final String TAG = "Build";
 
+    /** @hide */
+    public static void setSpoofedField(String fieldName, String value) {
+        switch (fieldName) {
+            case "FINGERPRINT": FINGERPRINT = value; break;
+            case "MANUFACTURER": MANUFACTURER = value; break;
+            case "MODEL": MODEL = value; break;
+            case "BRAND": BRAND = value; break;
+            case "PRODUCT": PRODUCT = value; break;
+            case "DEVICE": DEVICE = value; break;
+            case "ID": ID = value; break;
+            case "TAGS": TAGS = value; break;
+            case "TYPE": TYPE = value; break;
+        }
+    }
+
+    /** @hide */
+    public static void setSpoofedVersionField(String fieldName, String value) {
+        switch (fieldName) {
+            case "RELEASE": VERSION.RELEASE = value; break;
+            case "INCREMENTAL": VERSION.INCREMENTAL = value; break;
+            case "SECURITY_PATCH": VERSION.SECURITY_PATCH = value; break;
+        }
+    }
+
+    /** @hide */
+    public static void setSpoofedInitialSdk(int value) {
+        VERSION.DEVICE_INITIAL_SDK_INT = value;
+    }
+
     /** Value used for when a build property is unknown. */
     public static final String UNKNOWN = "unknown";
 
     /** Either a changelist number, or a label like "M4-rc20". */
-    public static final String ID = getString("ro.build.id");
+    public static String ID = getString("ro.build.id");
 
     /** A build ID string meant for displaying to the user */
     public static final String DISPLAY = getString("ro.build.display.id");
 
     /** The name of the overall product. */
-    public static final String PRODUCT = getString("ro.product.name");
+    public static String PRODUCT = getString("ro.product.name");
 
     /**
      * The product name for attestation. In non-default builds (like the AOSP build) the value of
@@ -82,7 +111,7 @@ public class Build {
     public static final String PRODUCT_FOR_ATTESTATION = getVendorDeviceIdProperty("name");
 
     /** The name of the industrial design. */
-    public static final String DEVICE = getString("ro.product.device");
+    public static String DEVICE = getString("ro.product.device");
 
     /**
      * The device name for attestation. In non-default builds (like the AOSP build) the value of
@@ -115,7 +144,7 @@ public class Build {
     public static final String CPU_ABI2;
 
     /** The manufacturer of the product/hardware. */
-    public static final String MANUFACTURER = getString("ro.product.manufacturer");
+    public static String MANUFACTURER = getString("ro.product.manufacturer");
 
     /**
      * The manufacturer name for attestation. In non-default builds (like the AOSP build) the value
@@ -129,7 +158,7 @@ public class Build {
             getVendorDeviceIdProperty("manufacturer");
 
     /** The consumer-visible brand with which the product/hardware will be associated, if any. */
-    public static final String BRAND = getString("ro.product.brand");
+    public static String BRAND = getString("ro.product.brand");
 
     /**
      * The product brand for attestation. In non-default builds (like the AOSP build) the value of
@@ -142,7 +171,7 @@ public class Build {
     public static final String BRAND_FOR_ATTESTATION = getVendorDeviceIdProperty("brand");
 
     /** The end-user-visible name for the end product. */
-    public static final String MODEL = getString("ro.product.model");
+    public static String MODEL = getString("ro.product.model");
 
     /**
      * The product model for attestation. In non-default builds (like the AOSP build) the value of
@@ -369,7 +398,7 @@ public class Build {
          * represent this build.  E.g., a perforce changelist number
          * or a git hash.
          */
-        public static final String INCREMENTAL = getString("ro.build.version.incremental");
+        public static String INCREMENTAL = getString("ro.build.version.incremental");
 
         /**
          * The user-visible version string.  E.g., "1.0" or "3.4b5" or "bananas".
@@ -378,7 +407,7 @@ public class Build {
          * has any particular structure or that values of RELEASE from
          * different releases can be somehow ordered.
          */
-        public static final String RELEASE = getString("ro.build.version.release");
+        public static String RELEASE = getString("ro.build.version.release");
 
         /**
          * The version string.  May be {@link #RELEASE} or {@link #CODENAME} if
@@ -403,7 +432,7 @@ public class Build {
          * The user-visible security patch level. This value represents the date when the device
          * most recently applied a security patch.
          */
-        public static final String SECURITY_PATCH = SystemProperties.get(
+        public static String SECURITY_PATCH = SystemProperties.get(
                 "ro.build.version.security_patch", "");
 
         /**
@@ -477,7 +506,7 @@ public class Build {
          */
         @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
         @TestApi
-        public static final int DEVICE_INITIAL_SDK_INT = SystemProperties
+        public static int DEVICE_INITIAL_SDK_INT = SystemProperties
                 .getInt("ro.product.first_api_level", 0);
 
         /**
@@ -1640,13 +1669,13 @@ public class Build {
     public static final int VENDOR_API_2024_Q2 = 202404;
 
     /** The type of build, like "user" or "eng". */
-    public static final String TYPE = getString("ro.build.type");
+    public static String TYPE = getString("ro.build.type");
 
     /** Comma-separated tags describing the build, like "unsigned,debug". */
-    public static final String TAGS = getString("ro.build.tags");
+    public static String TAGS = getString("ro.build.tags");
 
     /** A string that uniquely identifies this build.  Do not attempt to parse this value. */
-    public static final String FINGERPRINT = deriveFingerprint();
+    public static String FINGERPRINT = deriveFingerprint();
 
     /** The status of the known issue on this device is not known. */
     @FlaggedApi(android.os.Flags.FLAG_API_FOR_BACKPORTED_FIXES)

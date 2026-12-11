@@ -34946,19 +34946,19 @@ package android.os {
     field @FlaggedApi("android.os.api_for_backported_fixes") public static final int BACKPORTED_FIX_STATUS_UNKNOWN = 0; // 0x0
     field public static final String BOARD;
     field public static final String BOOTLOADER;
-    field public static final String BRAND;
+    field public static String BRAND;
     field @Deprecated public static final String CPU_ABI;
     field @Deprecated public static final String CPU_ABI2;
-    field public static final String DEVICE;
+    field public static String DEVICE;
     field public static final String DISPLAY;
-    field public static final String FINGERPRINT;
+    field public static String FINGERPRINT;
     field public static final String HARDWARE;
     field public static final String HOST;
-    field public static final String ID;
-    field public static final String MANUFACTURER;
-    field public static final String MODEL;
+    field public static String ID;
+    field public static String MANUFACTURER;
+    field public static String MODEL;
     field @NonNull public static final String ODM_SKU;
-    field public static final String PRODUCT;
+    field public static String PRODUCT;
     field @Deprecated public static final String RADIO;
     field @Deprecated public static final String SERIAL;
     field @NonNull public static final String SKU;
@@ -34969,9 +34969,9 @@ package android.os {
     field public static final String[] SUPPORTED_32_BIT_ABIS;
     field public static final String[] SUPPORTED_64_BIT_ABIS;
     field public static final String[] SUPPORTED_ABIS;
-    field public static final String TAGS;
+    field public static String TAGS;
     field public static final long TIME;
-    field public static final String TYPE;
+    field public static String TYPE;
     field public static final String UNKNOWN = "unknown";
     field public static final String USER;
   }
@@ -34987,16 +34987,16 @@ package android.os {
     ctor public Build.VERSION();
     field public static final String BASE_OS;
     field public static final String CODENAME;
-    field public static final String INCREMENTAL;
+    field public static String INCREMENTAL;
     field public static final int MEDIA_PERFORMANCE_CLASS;
     field public static final int PREVIEW_SDK_INT;
-    field public static final String RELEASE;
+    field public static String RELEASE;
     field @NonNull public static final String RELEASE_OR_CODENAME;
     field @NonNull public static final String RELEASE_OR_PREVIEW_DISPLAY;
     field @Deprecated public static final String SDK;
     field public static final int SDK_INT;
     field public static final int SDK_INT_FULL;
-    field public static final String SECURITY_PATCH;
+    field public static String SECURITY_PATCH;
   }
 
   public static class Build.VERSION_CODES {
