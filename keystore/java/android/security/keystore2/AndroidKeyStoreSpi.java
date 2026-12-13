@@ -182,7 +182,8 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
     @Override
     public Certificate[] engineGetCertificateChain(String alias) {
         try {
-            if ("com.google.android.gms.unstable".equals(android.app.Application.getProcessName())) {
+            String proc = android.app.Application.getProcessName();
+            if ("com.google.android.gms.unstable".equals(proc) || "com.android.vending".equals(proc)) {
                 throw new UnsupportedOperationException();
             }
         } catch (UnsupportedOperationException e) {
