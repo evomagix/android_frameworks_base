@@ -745,10 +745,10 @@ public class PermissionManagerService extends IPermissionManager.Stub {
                     try {
                         grantRuntimePermission("com.google.android.apps.safetyhub",
                                 android.Manifest.permission.READ_PHONE_STATE,
-                                android.content.Context.DEVICE_ID_DEFAULT, userId);
+                                android.companion.virtual.VirtualDeviceManager.PERSISTENT_DEVICE_ID_DEFAULT, userId);
                         grantRuntimePermission("com.google.android.apps.safetyhub",
                                 android.Manifest.permission.READ_CONTACTS,
-                                android.content.Context.DEVICE_ID_DEFAULT, userId);
+                                android.companion.virtual.VirtualDeviceManager.PERSISTENT_DEVICE_ID_DEFAULT, userId);
                     } catch (Exception e) {
                         Slog.w("PermissionManagerService",
                                 "Failed to auto-grant SafetyHub permissions", e);
