@@ -24,6 +24,7 @@ public final class PropImitationHooks {
 
     private static final String TAG = "PropImitationHooks";
     private static final String PACKAGE_GMS = "com.google.android.gms";
+    private static final String PACKAGE_FINSKY = "com.android.vending";
     private static final String PROCESS_UNSTABLE = "com.google.android.gms.unstable";
     private static final String DEFAULT_PIF_FILE = "/product/etc/pif.json";
 
@@ -36,12 +37,35 @@ public final class PropImitationHooks {
             if (context == null) return;
 
             final String packageName = context.getPackageName();
-            if (!PACKAGE_GMS.equals(packageName)) {
+            final ContentResolver cr = context.getContentResolver();
+            if (cr == null) return;
+            // Google Photos unlimited original quality backup spoof (Pixel XL)
+            if ("com.google.android.apps.photos".equals(packageName)
+                    && Settings.Secure.getInt(cr, "custom_photos_spoof", 0) == 1) {
+                Build.setSpoofedField("BRAND", "google");
+                Build.setSpoofedField("MANUFACTURER", "Google");
+                Build.setSpoofedField("DEVICE", "marlin");
+                Build.setSpoofedField("PRODUCT", "marlin");
+                Build.setSpoofedField("MODEL", "Pixel XL");
+                Build.setSpoofedField("FINGERPRINT", "google/marlin/marlin:10/QP1A.191005.007.A3/5972272:user/release-keys");
                 return;
             }
 
-            final ContentResolver cr = context.getContentResolver();
-            if (cr == null) return;
+            // High FPS unlock in popular games (ASUS ROG Phone 8 Pro)
+            if (isSpoofedGame(packageName)
+                    && Settings.Secure.getInt(cr, "custom_games_spoof", 0) == 1) {
+                Build.setSpoofedField("BRAND", "asus");
+                Build.setSpoofedField("MANUFACTURER", "asus");
+                Build.setSpoofedField("DEVICE", "AI2401");
+                Build.setSpoofedField("PRODUCT", "WW_AI2401");
+                Build.setSpoofedField("MODEL", "ASUS_AI2401_A");
+                return;
+            }
+
+            if (!PACKAGE_GMS.equals(packageName) && !PACKAGE_FINSKY.equals(packageName)) {
+                return;
+            }
+
 
             final boolean enabled = Settings.Secure.getInt(cr, "custom_pif_enabled", 1) == 1;
             if (!enabled) {
@@ -146,6 +170,21 @@ public final class PropImitationHooks {
                 Build.setSpoofedField("TAGS", part3[1]);
             }
         } catch (Throwable ignored) { }
+    }
+
+    private static boolean isSpoofedGame(String pkg) {
+        return "com.tencent.ig".equals(pkg)
+                || "com.pubg.imobile".equals(pkg)
+                || "com.pubg.krmobile".equals(pkg)
+                || "com.activision.callofduty.shooter".equals(pkg)
+                || "com.garena.game.codm".equals(pkg)
+                || "com.mobile.legends".equals(pkg)
+                || "com.dts.freefireth".equals(pkg)
+                || "com.dts.freefiremax".equals(pkg)
+                || "com.miHoYo.GenshinImpact".equals(pkg)
+                || "com.HoYoverse.hkrpgoversea".equals(pkg)
+                || "com.epicgames.fortnite".equals(pkg)
+                || "com.ea.gp.fifamobile".equals(pkg);
     }
 
     public static void onEngineGetCertificateChain() {
