@@ -856,6 +856,10 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
         byte[] challenge = mSpec.getAttestationChallenge();
 
         if (challenge != null) {
+            String proc = android.app.Application.getProcessName();
+            if ("com.google.android.gms.unstable".equals(proc) || "com.android.vending".equals(proc)) {
+                throw new ProviderException("Hardware attestation blocked for Play Integrity");
+            }
             params.add(KeyStore2ParameterUtils.makeBytes(
                     KeymasterDefs.KM_TAG_ATTESTATION_CHALLENGE, challenge
             ));
