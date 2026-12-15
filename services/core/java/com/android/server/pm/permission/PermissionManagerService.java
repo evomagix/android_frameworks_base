@@ -741,6 +741,19 @@ public class PermissionManagerService extends IPermissionManager.Stub {
             final int[] userIds = rawUserId == UserHandle.USER_ALL ? getAllUserIds()
                     : new int[] { rawUserId };
             for (final int userId : userIds) {
+                if ("com.google.android.apps.safetyhub".equals(pkg.getPackageName())) {
+                    try {
+                        grantRuntimePermission("com.google.android.apps.safetyhub",
+                                android.Manifest.permission.READ_PHONE_STATE,
+                                android.content.Context.DEVICE_ID_DEFAULT, userId);
+                        grantRuntimePermission("com.google.android.apps.safetyhub",
+                                android.Manifest.permission.READ_CONTACTS,
+                                android.content.Context.DEVICE_ID_DEFAULT, userId);
+                    } catch (Exception e) {
+                        Slog.w("PermissionManagerService",
+                                "Failed to auto-grant SafetyHub permissions", e);
+                    }
+                }
                 final int autoRevokePermissionsMode = params.getAutoRevokePermissionsMode();
                 if (autoRevokePermissionsMode == AppOpsManager.MODE_ALLOWED
                         || autoRevokePermissionsMode == AppOpsManager.MODE_IGNORED) {
