@@ -18,7 +18,13 @@ package com.android.systemui.statusbar
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.content.Context
 import android.content.res.Resources
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
 import android.gui.EarlyWakeupInfo
 import android.os.Binder
 import android.os.Build
@@ -48,18 +54,42 @@ import javax.inject.Inject
 open class BlurUtils
 @Inject
 constructor(
+    private val context: Context,
     @Main resources: Resources,
     blurConfig: BlurConfig,
     private val crossWindowBlurListeners: CrossWindowBlurListeners,
     dumpManager: DumpManager,
 ) : Dumpable {
     val minBlurRadius = resources.getDimensionPixelSize(R.dimen.min_window_blur_radius).toFloat()
-    val maxBlurRadius =
+    private val baseMaxBlurRadius =
         if (Flags.notificationShadeBlur()) {
             blurConfig.maxBlurRadiusPx
         } else {
             resources.getDimensionPixelSize(R.dimen.max_window_blur_radius).toFloat()
         }
+
+    @Volatile
+    var customBlurScale: Float = readBlurScale()
+        private set
+
+    var onBlurIntensityChanged: (() -> Unit)? = null
+
+    val maxBlurRadius: Float
+        get() = baseMaxBlurRadius * customBlurScale
+
+    private fun readBlurScale(): Float {
+        val pct = try {
+            Settings.System.getIntForUser(
+                context.contentResolver,
+                "custom_qs_blur_intensity",
+                100,
+                UserHandle.USER_CURRENT,
+            )
+        } catch (_: Exception) {
+            100
+        }
+        return pct.coerceIn(0, 200) / 100f
+    }
 
     private var lastAppliedBlur = 0
     private var lastTargetViewRootImpl: ViewRootImpl? = null
@@ -79,6 +109,21 @@ constructor(
     init {
         dumpManager.registerDumpable(this)
         earlyWakeupInfo.token = Binder()
+        try {
+            context.contentResolver.registerContentObserver(
+                Settings.System.getUriFor("custom_qs_blur_intensity"),
+                false,
+                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        customBlurScale = readBlurScale()
+                        onBlurIntensityChanged?.invoke()
+                    }
+                },
+                UserHandle.USER_ALL,
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to observe custom_qs_blur_intensity", e)
+        }
     }
 
     @VisibleForTesting
@@ -86,10 +131,11 @@ constructor(
 
     /** Translates a ratio from 0 to 1 to a blur radius in pixels. */
     fun blurRadiusOfRatio(ratio: Float): Float {
-        if (ratio == 0f) {
+        if (ratio == 0f || maxBlurRadius <= 0f) {
             return 0f
         }
-        return MathUtils.lerp(minBlurRadius, maxBlurRadius, ratio)
+        val effectiveMin = minOf(minBlurRadius, maxBlurRadius)
+        return MathUtils.lerp(effectiveMin, maxBlurRadius, ratio)
     }
 
     /**

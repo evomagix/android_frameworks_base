@@ -27,6 +27,20 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.Trace
 import android.os.UserHandle
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -1509,6 +1523,7 @@ fun QuickSettingsLayout(
             }
             media()
         }
+        QsBlurIntensitySlider()
     }
 }
 
@@ -1620,3 +1635,110 @@ private data class QsBrightnessSettings(
     val sliderAtTop: Boolean,
     val showSlider: Int,
 )
+
+
+@Composable
+private fun QsBlurIntensitySlider() {
+    val context = LocalContext.current
+    val cr = remember { context.contentResolver }
+
+    fun readVisible(): Boolean =
+        runCatching {
+            Settings.System.getIntForUser(
+                cr,
+                "custom_qs_show_blur_slider",
+                1,
+                UserHandle.USER_CURRENT,
+            ) == 1
+        }.getOrDefault(true)
+
+    fun readIntensity(): Int =
+        runCatching {
+            Settings.System.getIntForUser(
+                cr,
+                "custom_qs_blur_intensity",
+                100,
+                UserHandle.USER_CURRENT,
+            ).coerceIn(0, 200)
+        }.getOrDefault(100)
+
+    var visible by remember { mutableStateOf(readVisible()) }
+    var intensity by remember { mutableIntStateOf(readIntensity()) }
+
+    DisposableEffect(Unit) {
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                context.mainExecutor.execute {
+                    visible = readVisible()
+                    intensity = readIntensity()
+                }
+            }
+        }
+        cr.registerContentObserver(
+            Settings.System.getUriFor("custom_qs_show_blur_slider"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        cr.registerContentObserver(
+            Settings.System.getUriFor("custom_qs_blur_intensity"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        onDispose {
+            cr.unregisterContentObserver(observer)
+        }
+    }
+
+    if (!visible) return
+
+    AlwaysDarkMode {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f))
+                .padding(horizontal = 16.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BlurOn,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Slider(
+                value = intensity.toFloat(),
+                onValueChange = { newVal ->
+                    val stepped = ((newVal / 5f).fastRoundToInt() * 5).coerceIn(0, 200)
+                    if (stepped != intensity) {
+                        intensity = stepped
+                        Settings.System.putIntForUser(
+                            cr,
+                            "custom_qs_blur_intensity",
+                            stepped,
+                            UserHandle.USER_CURRENT,
+                        )
+                    }
+                },
+                valueRange = 0f..200f,
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "${intensity}%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}

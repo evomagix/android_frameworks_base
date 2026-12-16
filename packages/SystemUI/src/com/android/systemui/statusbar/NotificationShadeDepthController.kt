@@ -489,6 +489,7 @@ constructor(
         shadeAnimation.setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
         brightnessMirrorSpring.setStiffness(SpringForce.STIFFNESS_LOW)
         brightnessMirrorSpring.setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
+        blurUtils.onBlurIntensityChanged = { scheduleUpdate() }
         applicationScope.launch {
             focusedDisplayRepository.globallyFocusedTask.collect { focusedTask ->
                 if (focusedTask == null || focusedTask.displayId != DEFAULT_DISPLAY) return@collect
