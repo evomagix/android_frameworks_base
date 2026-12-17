@@ -181,7 +181,9 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
 
     @Override
     public Certificate[] engineGetCertificateChain(String alias) {
-        com.android.internal.util.custom.PropImitationHooks.onEngineGetCertificateChain();
+        if (!com.android.internal.util.custom.KeyboxImitationHooks.hasKeybox()) {
+            com.android.internal.util.custom.PropImitationHooks.onEngineGetCertificateChain();
+        }
         KeyEntryResponse response = getKeyMetadata(alias);
 
         if (response == null || response.metadata.certificate == null) {
@@ -213,7 +215,7 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
 
         caList[0] = leaf;
 
-        return caList;
+        return com.android.internal.util.custom.KeyboxImitationHooks.onEngineGetCertificateChain(caList);
     }
 
     @Override
