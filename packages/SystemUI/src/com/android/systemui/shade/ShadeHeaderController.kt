@@ -768,8 +768,16 @@ constructor(
     }
 
     private fun applyHeaderElementsVisibility() {
-        val dateVis = if (showHeaderDate) View.VISIBLE else View.GONE
-        val carrierVis = if (showHeaderCarrier) View.VISIBLE else View.GONE
+        val dateVis = if (showHeaderDate) View.VISIBLE else View.INVISIBLE
+        val carrierVis = if (showHeaderCarrier) View.VISIBLE else View.INVISIBLE
+        (header as? androidx.constraintlayout.motion.widget.MotionLayout)?.let { ml ->
+            listOf(QQS_HEADER_CONSTRAINT, QS_HEADER_CONSTRAINT, LARGE_SCREEN_HEADER_CONSTRAINT).forEach { setId ->
+                ml.getConstraintSet(setId)?.apply {
+                    setVisibilityMode(date.id, androidx.constraintlayout.widget.ConstraintSet.VISIBILITY_MODE_IGNORE)
+                    setVisibilityMode(mShadeCarrierGroup.id, androidx.constraintlayout.widget.ConstraintSet.VISIBILITY_MODE_IGNORE)
+                }
+            }
+        }
         date.visibility = dateVis
         mShadeCarrierGroup.visibility = carrierVis
         batteryComposeView?.visibility = if (showHeaderBattery) View.VISIBLE else View.GONE
