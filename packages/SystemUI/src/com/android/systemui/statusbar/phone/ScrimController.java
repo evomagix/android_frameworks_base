@@ -32,6 +32,10 @@ import android.animation.ValueAnimator;
 import android.annotation.IntDef;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.database.ContentObserver;
+import android.os.Looper;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.graphics.Color;
 import android.os.Handler;
 import android.util.Log;
@@ -287,6 +291,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     private Callback mCallback;
     private boolean mScreenOn;
     private boolean mTransparentScrimBackground;
+    private float mCustomQsPanelOpacity = 1.0f;
 
     // Scrim blanking callbacks
     private Runnable mPendingFrameCallback;
@@ -448,6 +453,39 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         mKeyguardTransitionInteractor = keyguardTransitionInteractor;
         mKeyguardInteractor = keyguardInteractor;
         mMainDispatcher = mainDispatcher;
+        initCustomQsPanelOpacityObserver();
+    }
+
+    private float readCustomQsPanelOpacity() {
+        try {
+            int pct = Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(),
+                    "custom_qs_panel_opacity",
+                    100,
+                    UserHandle.USER_CURRENT);
+            return MathUtils.constrain(pct, 0, 100) / 100f;
+        } catch (Exception e) {
+            return 1.0f;
+        }
+    }
+
+    private void initCustomQsPanelOpacityObserver() {
+        mCustomQsPanelOpacity = readCustomQsPanelOpacity();
+        try {
+            mContext.getContentResolver().registerContentObserver(
+                    Settings.Secure.getUriFor("custom_qs_panel_opacity"),
+                    false,
+                    new ContentObserver(new Handler(Looper.getMainLooper())) {
+                        @Override
+                        public void onChange(boolean selfChange) {
+                            mCustomQsPanelOpacity = readCustomQsPanelOpacity();
+                            scheduleUpdate();
+                        }
+                    },
+                    UserHandle.USER_ALL);
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to observe custom_qs_panel_opacity", e);
+        }
     }
 
     /**
@@ -1165,6 +1203,13 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         }
         if (mState != ScrimState.UNLOCKED) {
             mAnimatingPanelExpansionOnUnlock = false;
+        }
+
+        if (mCustomQsPanelOpacity < 0.999f
+                && (mState == ScrimState.UNLOCKED || mState == ScrimState.SHADE_LOCKED)
+                && !mStatusBarKeyguardViewManager.isPrimaryBouncerInTransit()) {
+            mBehindAlpha *= mCustomQsPanelOpacity;
+            mNotificationsAlpha *= mCustomQsPanelOpacity;
         }
 
         assertAlphasValid();

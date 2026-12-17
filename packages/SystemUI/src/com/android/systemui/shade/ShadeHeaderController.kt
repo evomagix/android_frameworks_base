@@ -22,6 +22,11 @@ import android.annotation.IdRes
 import android.app.PendingIntent
 import android.app.StatusBarManager
 import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Insets
@@ -166,6 +171,12 @@ constructor(
     private val mShadeCarrierGroup: ShadeCarrierGroup = header.requireViewById(R.id.carrier_group)
     private val systemIconsHoverContainer: View =
         header.requireViewById(R.id.hover_system_icons_container)
+
+    private var batteryComposeView: ComposeView? = null
+    private var showHeaderCarrier = true
+    private var showHeaderBattery = true
+    private var showHeaderDate = true
+    private var headerSettingsObserver: ContentObserver? = null
 
     private var roundedCorners = 0
     private var cutout: DisplayCutout? = null
@@ -359,12 +370,14 @@ constructor(
         SystemStatusIconsLayoutHelper.configurePaddingForNewStatusBarIcons(statusIcons)
 
         // Configure the compose battery view
-        val batteryComposeView = createBatteryComposeView()
+        val batteryView = createBatteryComposeView()
+        batteryComposeView = batteryView
         mView.requireViewById<ViewGroup>(R.id.hover_system_icons_container).apply {
-            addView(batteryComposeView, -1)
+            addView(batteryView, -1)
         }
 
-        batteryComposeView.setOnClickListener { launchBatteryActivity() }
+        batteryView.setOnClickListener { launchBatteryActivity() }
+        readHeaderSettings()
 
         carrierIconSlots =
             listOf(
@@ -437,6 +450,8 @@ constructor(
         systemIconsHoverContainer.setOnHoverListener(
             statusOverlayHoverListenerFactory.createListener(systemIconsHoverContainer)
         )
+        registerHeaderSettingsObserver()
+        applyHeaderElementsVisibility()
     }
 
     override fun onViewDetached() {
@@ -448,6 +463,10 @@ constructor(
         statusBarIconController.removeIconGroup(iconManager)
         nextAlarmController.removeCallback(nextAlarmCallback)
         systemIconsHoverContainer.setOnHoverListener(null)
+        headerSettingsObserver?.let {
+            context.contentResolver.unregisterContentObserver(it)
+            headerSettingsObserver = null
+        }
     }
 
     fun disable(state1: Int, state2: Int, animate: Boolean) {
@@ -493,6 +512,7 @@ constructor(
         header
             .getConstraintSet(LARGE_SCREEN_HEADER_CONSTRAINT)
             .load(context, resources.getXml(R.xml.large_screen_shade_header))
+        applyHeaderElementsVisibility()
     }
 
     private fun updateColors() {
@@ -704,6 +724,70 @@ constructor(
         }
         if (updates.largeScreenConstraintsChanges != null) {
             updateConstraints(LARGE_SCREEN_HEADER_CONSTRAINT, updates.largeScreenConstraintsChanges)
+        }
+        applyHeaderElementsVisibility()
+    }
+
+    private fun readHeaderSettings() {
+        val cr = context.contentResolver
+        showHeaderCarrier = runCatching {
+            Settings.Secure.getIntForUser(cr, "custom_qs_header_carrier", 1, UserHandle.USER_CURRENT) == 1
+        }.getOrDefault(true)
+        showHeaderBattery = runCatching {
+            Settings.Secure.getIntForUser(cr, "custom_qs_header_battery", 1, UserHandle.USER_CURRENT) == 1
+        }.getOrDefault(true)
+        showHeaderDate = runCatching {
+            Settings.Secure.getIntForUser(cr, "custom_qs_header_date", 1, UserHandle.USER_CURRENT) == 1
+        }.getOrDefault(true)
+    }
+
+    private fun registerHeaderSettingsObserver() {
+        if (headerSettingsObserver != null) return
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                readHeaderSettings()
+                applyHeaderElementsVisibility()
+            }
+        }
+        headerSettingsObserver = observer
+        val cr = context.contentResolver
+        listOf(
+            "custom_qs_header_carrier",
+            "custom_qs_header_battery",
+            "custom_qs_header_date",
+        ).forEach { key ->
+            runCatching {
+                cr.registerContentObserver(
+                    Settings.Secure.getUriFor(key),
+                    false,
+                    observer,
+                    UserHandle.USER_ALL,
+                )
+            }
+        }
+    }
+
+    private fun applyHeaderElementsVisibility() {
+        val dateVis = if (showHeaderDate) View.VISIBLE else View.GONE
+        val carrierVis = if (showHeaderCarrier) View.VISIBLE else View.GONE
+        date.visibility = dateVis
+        mShadeCarrierGroup.visibility = carrierVis
+        batteryComposeView?.visibility = if (showHeaderBattery) View.VISIBLE else View.GONE
+
+        listOf(
+            QQS_HEADER_CONSTRAINT,
+            QS_HEADER_CONSTRAINT,
+            LARGE_SCREEN_HEADER_CONSTRAINT,
+        ).forEach { stateId ->
+            val cs = header.getConstraintSet(stateId) ?: return@forEach
+            cs.setVisibility(R.id.date, dateVis)
+            cs.setVisibility(R.id.carrier_group, carrierVis)
+            if (!showHeaderCarrier) {
+                cs.setAlpha(R.id.carrier_group, 0f)
+            } else if (stateId != QQS_HEADER_CONSTRAINT) {
+                cs.setAlpha(R.id.carrier_group, 1f)
+            }
+            header.updateState(stateId, cs)
         }
     }
 

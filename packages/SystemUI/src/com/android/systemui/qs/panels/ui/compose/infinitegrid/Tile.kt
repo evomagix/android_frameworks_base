@@ -25,6 +25,9 @@ import android.service.quicksettings.Tile.STATE_ACTIVE
 import android.service.quicksettings.Tile.STATE_INACTIVE
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -56,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -67,6 +71,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.trace
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.Expandable
@@ -211,6 +216,16 @@ fun ContentScope.Tile(
             contentRevealModifier = Modifier
         }
 
+        val clickRotation = remember { Animatable(0f) }
+        val triggerTileAnim: () -> Unit = {
+            if (DriftQsStyle.tileAnimStyle != 0) {
+                coroutineScope.launch {
+                    clickRotation.snapTo(0f)
+                    clickRotation.animateTo(360f, tween(400, easing = FastOutSlowInEasing))
+                    clickRotation.snapTo(0f)
+                }
+            }
+        }
         val expandable =
             if (dynamicTargetResolutionEnabled()) tile.expandable
             else remember { Expandable(mutableSetOf()) }
@@ -234,6 +249,19 @@ fun ContentScope.Tile(
                         )
                         .sysuiResTag("tile_expandable")
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            when (DriftQsStyle.tileAnimStyle) {
+                                1 -> {
+                                    rotationY = clickRotation.value
+                                    cameraDistance = 12f * density
+                                }
+                                2 -> {
+                                    rotationX = clickRotation.value
+                                    cameraDistance = 12f * density
+                                }
+                                3 -> rotationZ = clickRotation.value
+                            }
+                        }
                         .bounceable(
                             currentBounceableInfo.bounceable,
                             currentBounceableInfo.previousTile,
@@ -248,9 +276,11 @@ fun ContentScope.Tile(
                 val useLongClickToSettings = !(iconOnly && isDualTarget && isClickable)
                 val longClick: (() -> Unit)? =
                     {
-                            hapticsViewModel.setTileInteractionState(
-                                TileHapticsViewModel.TileInteractionState.LONG_CLICKED
-                            )
+                            if (DriftQsStyle.tileHaptic) {
+                                hapticsViewModel.setTileInteractionState(
+                                    TileHapticsViewModel.TileInteractionState.LONG_CLICKED
+                                )
+                            }
 
                             if (useLongClickToSettings) {
                                 tile.settingsClick(expandable)
@@ -287,9 +317,12 @@ fun ContentScope.Tile(
                             }
 
                             // Side effects of the click
-                            hapticsViewModel.setTileInteractionState(
-                                TileHapticsViewModel.TileInteractionState.CLICKED
-                            )
+                            triggerTileAnim()
+                            if (DriftQsStyle.tileHaptic) {
+                                hapticsViewModel.setTileInteractionState(
+                                    TileHapticsViewModel.TileInteractionState.CLICKED
+                                )
+                            }
 
                             coroutineScope.launch {
                                 // Bounce the content of the tile if we're not animating the
@@ -323,9 +356,12 @@ fun ContentScope.Tile(
                         val iconShape by TileDefaults.animateIconShapeAsState(uiState)
                         val secondaryClick: (() -> Unit)? =
                             {
-                                    hapticsViewModel.setTileInteractionState(
-                                        TileHapticsViewModel.TileInteractionState.CLICKED
-                                    )
+                                    triggerTileAnim()
+                                    if (DriftQsStyle.tileHaptic) {
+                                        hapticsViewModel.setTileInteractionState(
+                                            TileHapticsViewModel.TileInteractionState.CLICKED
+                                        )
+                                    }
                                     tile.toggleClick()
                                 }
                                 .takeIf { isDualTarget }
@@ -619,6 +655,11 @@ private object TileDefaults {
 
     @Composable
     fun iconRadius(uiState: TileUiState): Dp {
+        when (DriftQsStyle.tileShape) {
+            1 -> return 50.dp
+            2 -> return 14.dp
+            3 -> return 4.dp
+        }
         return when (uiState.visualState) {
             STATE_ACTIVE -> ActiveIconCornerRadius
             STATE_INACTIVE -> InactiveIconCornerRadius
@@ -628,6 +669,11 @@ private object TileDefaults {
 
     @Composable
     fun tileRadius(uiState: TileUiState): Dp {
+        when (DriftQsStyle.tileShape) {
+            1 -> return 50.dp
+            2 -> return 16.dp
+            3 -> return 4.dp
+        }
         // CustomOS: Classic Quick Settings uses one rounded-rectangle shape for every state.
         if (DriftQsStyle.classic) return ActiveTileCornerRadius
         return when (uiState.visualState) {

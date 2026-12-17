@@ -63,10 +63,12 @@ constructor(
 
     val largeSpan: Int
         get() =
-            if (useExtraLargeTiles) {
+            if (columns <= 2) {
+                1
+            } else if (useExtraLargeTiles) {
                 if (columns > maxSpan) columns / 2 else columns
             } else {
-                largeTileSpanInteractor.defaultTileMaxWidth
+                largeTileSpanInteractor.defaultTileMaxWidth.coerceAtMost(columns - 1).coerceAtLeast(1)
             }
 
     private val mediaInRowInLandscapeViewModel =

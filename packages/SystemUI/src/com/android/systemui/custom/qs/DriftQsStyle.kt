@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.UserHandle
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.android.systemui.dagger.SysUISingleton
@@ -20,13 +21,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * CustomOS: "Classic" Quick Settings (Android 13 style): every tile big, two per row, the whole
- * tile filled with the accent color when on, one corner shape. Read from Compose.
- */
 object DriftQsStyle {
-    /** Compose state, so tiles redraw when the switch changes. */
     var classic by mutableStateOf(true)
+        internal set
+    var tileHaptic by mutableStateOf(true)
+        internal set
+    var tileAnimStyle by mutableIntStateOf(0)
+        internal set
+    var mediaSquiggly by mutableStateOf(true)
+        internal set
+    var tileShape by mutableIntStateOf(0)
+        internal set
+    var columns by mutableIntStateOf(0)
         internal set
 }
 
@@ -39,41 +45,72 @@ constructor(
 ) {
     companion object {
         private const val TAG = "DriftQsStyle"
-        /** Secure setting, 1 = Classic Quick Settings (default), 0 = stock. */
         const val KEY_CLASSIC = "custom_qs_classic"
+        const val KEY_TILE_HAPTIC = "custom_qs_tile_haptic"
+        const val KEY_TILE_ANIM_STYLE = "custom_qs_tile_anim_style"
+        const val KEY_MEDIA_SQUIGGLY = "custom_qs_media_squiggly"
+        const val KEY_TILE_SHAPE = "custom_qs_tile_shape"
+        const val KEY_COLUMNS = "custom_qs_columns"
     }
 
-    private val _classic = MutableStateFlow(read())
+    private val _classic = MutableStateFlow(readBool(KEY_CLASSIC, true))
     val classic: StateFlow<Boolean> = _classic.asStateFlow()
 
-    private fun read(): Boolean =
+    private val _columns = MutableStateFlow(readInt(KEY_COLUMNS, 0))
+    val columns: StateFlow<Int> = _columns.asStateFlow()
+
+    private fun readBool(key: String, default: Boolean): Boolean =
         try {
-            secureSettings.getIntForUser(KEY_CLASSIC, 1, UserHandle.USER_CURRENT) == 1
+            secureSettings.getIntForUser(key, if (default) 1 else 0, UserHandle.USER_CURRENT) == 1
         } catch (e: Exception) {
-            true
+            default
+        }
+
+    private fun readInt(key: String, default: Int): Int =
+        try {
+            secureSettings.getIntForUser(key, default, UserHandle.USER_CURRENT)
+        } catch (e: Exception) {
+            default
         }
 
     private fun update() {
-        val v = read()
-        _classic.value = v
-        DriftQsStyle.classic = v
+        val c = readBool(KEY_CLASSIC, true)
+        _classic.value = c
+        DriftQsStyle.classic = c
+        DriftQsStyle.tileHaptic = readBool(KEY_TILE_HAPTIC, true)
+        DriftQsStyle.tileAnimStyle = readInt(KEY_TILE_ANIM_STYLE, 0)
+        DriftQsStyle.mediaSquiggly = readBool(KEY_MEDIA_SQUIGGLY, true)
+        DriftQsStyle.tileShape = readInt(KEY_TILE_SHAPE, 0)
+        val cols = readInt(KEY_COLUMNS, 0)
+        _columns.value = cols
+        DriftQsStyle.columns = cols
     }
 
     init {
-        DriftQsStyle.classic = _classic.value
-        try {
-            secureSettings.registerContentObserverForUserSync(
-                KEY_CLASSIC,
-                false,
-                object : ContentObserver(mainHandler) {
-                    override fun onChange(selfChange: Boolean) {
-                        update()
-                    }
-                },
-                UserHandle.USER_ALL,
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "couldn't watch $KEY_CLASSIC", e)
+        update()
+        val observer = object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean) {
+                update()
+            }
+        }
+        listOf(
+            KEY_CLASSIC,
+            KEY_TILE_HAPTIC,
+            KEY_TILE_ANIM_STYLE,
+            KEY_MEDIA_SQUIGGLY,
+            KEY_TILE_SHAPE,
+            KEY_COLUMNS,
+        ).forEach { key ->
+            try {
+                secureSettings.registerContentObserverForUserSync(
+                    key,
+                    false,
+                    observer,
+                    UserHandle.USER_ALL,
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "couldn't watch $key", e)
+            }
         }
     }
 }

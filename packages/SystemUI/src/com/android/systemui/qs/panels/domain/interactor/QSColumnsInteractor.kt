@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.panels.domain.interactor
 
+import com.android.systemui.custom.qs.DriftQsStyleRepository
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.qs.panels.data.repository.QSColumnsRepository
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
@@ -37,15 +39,20 @@ constructor(
     @Background scope: CoroutineScope,
     repo: QSColumnsRepository,
     shadeModeInteractor: ShadeModeInteractor,
+    driftQsStyle: DriftQsStyleRepository,
 ) {
     val columns: StateFlow<Int> =
-        shadeModeInteractor.shadeMode
-            .flatMapLatest {
-                when (it) {
-                    ShadeMode.Dual -> repo.dualShadeColumns
-                    ShadeMode.Split -> repo.splitShadeColumns
-                    ShadeMode.Single -> repo.columns
-                }
+        combine(
+                shadeModeInteractor.shadeMode.flatMapLatest {
+                    when (it) {
+                        ShadeMode.Dual -> repo.dualShadeColumns
+                        ShadeMode.Split -> repo.splitShadeColumns
+                        ShadeMode.Single -> repo.columns
+                    }
+                },
+                driftQsStyle.columns,
+            ) { baseCols, customCols ->
+                if (customCols in 2..4) customCols else baseCols
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), repo.defaultColumns)
 }
