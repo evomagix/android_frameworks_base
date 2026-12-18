@@ -26,6 +26,18 @@ class UdfpsFpDrawable(context: Context) : UdfpsDrawable(context) {
         if (isDisplayConfigured) {
             return
         }
+        val ringMode = android.provider.Settings.Secure.getIntForUser(
+            context.contentResolver, "custom_udfps_ring", 0, android.os.UserHandle.USER_CURRENT
+        )
+        if (ringMode != 0) {
+            val b = fingerprintDrawable.bounds
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = 6f
+                color = if (ringMode == 2) 0xFF00E5FF.toInt() else 0xFFFFFFFF.toInt()
+            }
+            canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), b.width() * 0.52f, paint)
+        }
         fingerprintDrawable.draw(canvas)
     }
 }

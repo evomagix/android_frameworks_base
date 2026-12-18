@@ -1462,6 +1462,12 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             TrackTracer.instantForGroup("scrim", getScrimName(scrimView) + "_tint",
                     Color.alpha(tint));
             debugLog("updating scrim " + getScrimName(scrimView) + " color: " + tint);
+            if (android.provider.Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(), "custom_amoled_black", 0,
+                    android.os.UserHandle.USER_CURRENT) == 1
+                    && (scrimView == mScrimBehind || scrimView == mNotificationsScrim)) {
+                tint = android.graphics.Color.BLACK;
+            }
             scrimView.setTint(tint);
             if (!mIsBouncerToGoneTransitionRunning) {
                 debugLog("updating scrim " + getScrimName(scrimView) + " alpha: " + alpha);

@@ -396,6 +396,28 @@ public class PhoneStatusBarView extends FrameLayout {
                 winRotation == Surface.ROTATION_0 ? -insets.right : 0;
     }
 
+    private final android.graphics.Paint mBatteryBarPaint = new android.graphics.Paint();
+
+    @Override
+    protected void dispatchDraw(android.graphics.Canvas canvas) {
+        super.dispatchDraw(canvas);
+        int enabled = android.provider.Settings.System.getIntForUser(
+                getContext().getContentResolver(), "custom_battery_bar", 0,
+                android.os.UserHandle.USER_CURRENT);
+        if (enabled == 1 && getWidth() > 0) {
+            android.os.BatteryManager bm = getContext().getSystemService(android.os.BatteryManager.class);
+            int level = bm != null ? bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) : 100;
+            level = Math.max(0, Math.min(100, level));
+            int thicknessDp = android.provider.Settings.System.getIntForUser(
+                    getContext().getContentResolver(), "custom_battery_bar_thickness", 2,
+                    android.os.UserHandle.USER_CURRENT);
+            float heightPx = thicknessDp * getResources().getDisplayMetrics().density;
+            int color = level <= 15 ? 0xFFFF3B30 : (level <= 30 ? 0xFFFFCC00 : 0xFF34C759);
+            mBatteryBarPaint.setColor(color);
+            canvas.drawRect(0f, 0f, getWidth() * (level / 100f), heightPx, mBatteryBarPaint);
+        }
+    }
+
     interface HasCornerCutoutFetcher {
         boolean fetchHasCornerCutout();
     }
