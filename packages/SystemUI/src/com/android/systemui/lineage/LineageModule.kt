@@ -189,9 +189,6 @@ interface LineageModule {
 
         @Provides
         @IntoMap
-        @StringKey(HEADS_UP_TILE_SPEC)
-        @Provides
-        @IntoMap
         @StringKey(AppProfileTile.TILE_SPEC)
         fun provideAppProfileTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
             QSTileConfig(
@@ -220,6 +217,9 @@ interface LineageModule {
                 category = TileCategory.UTILITIES,
             )
 
+        @Provides
+        @IntoMap
+        @StringKey(HEADS_UP_TILE_SPEC)
         fun provideHeadsUpTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
             QSTileConfig(
                 tileSpec = TileSpec.create(HEADS_UP_TILE_SPEC),

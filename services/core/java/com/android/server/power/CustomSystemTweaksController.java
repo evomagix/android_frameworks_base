@@ -41,21 +41,22 @@ public final class CustomSystemTweaksController {
         }
     };
 
-    private final Runnable mHotspotTimeoutTask = () -> {
-        try {
-            TetheringManager tm = mContext.getSystemService(TetheringManager.class);
-            if (tm != null) {
-                tm.stopTethering(TetheringManager.TETHERING_WIFI);
-                Slog.i(TAG, "Auto-disabling idle Hotspot");
-            }
-        } catch (Throwable t) {
-            Slog.w(TAG, "Hotspot stop failed", t);
-        }
-    };
+    private final Runnable mHotspotTimeoutTask;
 
     public CustomSystemTweaksController(Context context) {
         mContext = context;
         mHandler = new Handler(Looper.getMainLooper());
+        mHotspotTimeoutTask = () -> {
+            try {
+                TetheringManager tm = mContext.getSystemService(TetheringManager.class);
+                if (tm != null) {
+                    tm.stopTethering(TetheringManager.TETHERING_WIFI);
+                    Slog.i(TAG, "Auto-disabling idle Hotspot");
+                }
+            } catch (Throwable t) {
+                Slog.w(TAG, "Hotspot stop failed", t);
+            }
+        };
     }
 
     public void systemReady() {

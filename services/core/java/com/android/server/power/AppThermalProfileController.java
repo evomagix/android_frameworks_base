@@ -1,5 +1,7 @@
 package com.android.server.power;
 
+import android.os.PowerManagerInternal;
+
 import android.app.ActivityTaskManager;
 import android.app.TaskStackListener;
 import android.content.ComponentName;
