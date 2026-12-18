@@ -452,6 +452,12 @@ public class DisplayModeDirector {
      * Gets the observer responsible for application display mode requests.
      */
     @NonNull
+    public void setForegroundApp(@Nullable String packageName) {
+        if (mSettingsObserver != null) {
+            mSettingsObserver.setForegroundApp(packageName);
+        }
+    }
+
     public AppRequestObserver getAppRequestObserver() {
         // We don't need to lock here because mAppRequestObserver is a final field, which is
         // guaranteed to be visible on all threads after construction.
@@ -1020,6 +1026,10 @@ public class DisplayModeDirector {
     final class SettingsObserver extends ContentObserver {
         private final Uri mPeakRefreshRateSetting =
                 Settings.System.getUriFor(Settings.System.PEAK_REFRESH_RATE);
+        private final Uri mPerAppRefreshRateSetting =
+                Settings.System.getUriFor(Settings.System.PER_APP_REFRESH_RATE);
+        private final java.util.Map<String, Float> mPerAppRates = new java.util.HashMap<>();
+        @Nullable private String mForegroundPackage = null;
         private final Uri mMinRefreshRateSetting =
                 Settings.System.getUriFor(Settings.System.MIN_REFRESH_RATE);
         private final Uri mLowPowerModeSetting =
@@ -1091,6 +1101,8 @@ public class DisplayModeDirector {
             mInjector.registerMinRefreshRateObserver(cr, this);
             cr.registerContentObserver(mLowPowerModeSetting, /* notifyDescendants= */ false, this,
                     UserHandle.USER_ALL);
+            cr.registerContentObserver(mPerAppRefreshRateSetting,
+                    /* notifyDescendants= */ false, this, UserHandle.USER_ALL);
             cr.registerContentObserver(mMatchContentFrameRateSetting,
                     /* notifyDescendants= */ false, this, UserHandle.USER_ALL);
             mInjector.registerDisplayListener(mDisplayListener, mHandler);
@@ -1102,6 +1114,7 @@ public class DisplayModeDirector {
             }
 
             synchronized (mLock) {
+                parsePerAppRefreshRatesLocked();
                 updateRefreshRateSettingLocked();
                 updateLowPowerModeSettingLocked();
                 updateModeSwitchingTypeSettingLocked();
@@ -1135,6 +1148,9 @@ public class DisplayModeDirector {
                     updateRefreshRateSettingLocked();
                 } else if (mLowPowerModeSetting.equals(uri)) {
                     updateLowPowerModeSettingLocked();
+                } else if (mPerAppRefreshRateSetting.equals(uri)) {
+                    parsePerAppRefreshRatesLocked();
+                    updateRefreshRateSettingLocked();
                 } else if (mMatchContentFrameRateSetting.equals(uri)) {
                     updateModeSwitchingTypeSettingLocked();
                 }
@@ -1259,8 +1275,44 @@ public class DisplayModeDirector {
                 peakRefreshRate = highestRefreshRate;
             }
 
+            if (displayId == Display.DEFAULT_DISPLAY && mForegroundPackage != null) {
+                Float appRate = mPerAppRates.get(mForegroundPackage);
+                if (appRate != null && appRate > 0f) {
+                    minRefreshRate = appRate;
+                    peakRefreshRate = appRate;
+                }
+            }
+
             updateRefreshRateSettingLocked(minRefreshRate, peakRefreshRate, mDefaultRefreshRate,
                     displayId);
+        }
+
+        void setForegroundApp(@Nullable String packageName) {
+            synchronized (mLock) {
+                if (java.util.Objects.equals(mForegroundPackage, packageName)) {
+                    return;
+                }
+                mForegroundPackage = packageName;
+                updateRefreshRateSettingLocked();
+            }
+        }
+
+        @GuardedBy("mLock")
+        private void parsePerAppRefreshRatesLocked() {
+            mPerAppRates.clear();
+            String raw = Settings.System.getStringForUser(mContext.getContentResolver(),
+                    Settings.System.PER_APP_REFRESH_RATE, UserHandle.USER_CURRENT);
+            if (raw == null || raw.isEmpty()) return;
+            for (String entry : raw.split(",")) {
+                int sep = entry.indexOf(':');
+                if (sep > 0 && sep < entry.length() - 1) {
+                    String pkg = entry.substring(0, sep).trim();
+                    try {
+                        float hz = Float.parseFloat(entry.substring(sep + 1).trim());
+                        if (!pkg.isEmpty() && hz > 0f) mPerAppRates.put(pkg, hz);
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
         }
 
         @GuardedBy("mLock")

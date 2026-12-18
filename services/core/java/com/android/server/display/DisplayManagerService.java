@@ -4144,6 +4144,19 @@ public final class DisplayManagerService extends SystemService {
             public void onLockTaskModeChanged(int mode) {
                 updateMirrorBuiltInDisplaySettingLocked(/*shouldSendDisplayChangeEvent=*/ true);
             }
+
+            @Override
+            public void onTaskStackChanged() {
+                if (mActivityTaskManagerInternal != null && mDisplayModeDirector != null) {
+                    java.util.List<com.android.server.wm.ActivityAssistInfo> topActivities =
+                            mActivityTaskManagerInternal.getTopVisibleActivities();
+                    String topPkg = (topActivities != null && !topActivities.isEmpty()
+                            && topActivities.get(0).getComponentName() != null)
+                            ? topActivities.get(0).getComponentName().getPackageName()
+                            : null;
+                    mDisplayModeDirector.setForegroundApp(topPkg);
+                }
+            }
         };
 
         try {

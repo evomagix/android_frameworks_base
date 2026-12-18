@@ -5539,6 +5539,10 @@ public final class Settings {
         @Readable
         public static final String PEAK_REFRESH_RATE = "peak_refresh_rate";
 
+        /** @hide */
+        @Readable
+        public static final String PER_APP_REFRESH_RATE = "per_app_refresh_rate";
+
         /**
          * Control lock behavior on fold
          *
