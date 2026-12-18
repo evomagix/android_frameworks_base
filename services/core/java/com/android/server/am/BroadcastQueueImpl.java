@@ -926,6 +926,21 @@ class BroadcastQueueImpl extends BroadcastQueue {
 
             // If this receiver is going to be skipped, skip it now itself and don't even enqueue
             // it.
+            if (r.intent != null
+                    && (Intent.ACTION_BOOT_COMPLETED.equals(r.intent.getAction())
+                            || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(r.intent.getAction()))) {
+                final String targetPkg = getReceiverPackageName(receiver);
+                final String blockedRaw = android.provider.Settings.Secure.getStringForUser(
+                        mService.mContext.getContentResolver(),
+                        "custom_autostart_blocked",
+                        r.userId);
+                if (targetPkg != null && blockedRaw != null
+                        && ("|" + blockedRaw + "|").contains("|" + targetPkg + "|")) {
+                    setDeliveryState(null, null, r, i, receiver, BroadcastRecord.DELIVERY_SKIPPED,
+                            "skipped by CustomOS autostart policy");
+                    continue;
+                }
+            }
             final String skipReason = mSkipPolicy.shouldSkipAtEnqueueMessage(r, receiver);
             if (skipReason != null) {
                 setDeliveryState(null, null, r, i, receiver, BroadcastRecord.DELIVERY_SKIPPED,

@@ -25,6 +25,7 @@ import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tiles.AmbientDisplayTile
 import com.android.systemui.qs.tiles.AODTile
 import com.android.systemui.qs.tiles.CaffeineTile
+import com.android.systemui.qs.tiles.AppProfileTile
 import com.android.systemui.qs.tiles.HeadsUpTile
 import com.android.systemui.qs.tiles.PowerShareTile
 import com.android.systemui.qs.tiles.ProfilesTile
@@ -75,6 +76,11 @@ interface LineageModule {
     @IntoMap
     @StringKey(HeadsUpTile.TILE_SPEC)
     fun bindHeadsUpTile(headsUpTile: HeadsUpTile): QSTileImpl<*>
+
+    @Binds
+    @IntoMap
+    @StringKey(AppProfileTile.TILE_SPEC)
+    fun bindAppProfileTile(appProfileTile: AppProfileTile): QSTileImpl<*>
 
     /** Inject PowerShareTile into tileMap in QSModule */
     @Binds
@@ -178,6 +184,21 @@ interface LineageModule {
         @Provides
         @IntoMap
         @StringKey(HEADS_UP_TILE_SPEC)
+        @Provides
+        @IntoMap
+        @StringKey(AppProfileTile.TILE_SPEC)
+        fun provideAppProfileTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(AppProfileTile.TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_qs_profiles,
+                        labelRes = R.string.quick_settings_profiles_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.UTILITIES,
+            )
+
         fun provideHeadsUpTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
             QSTileConfig(
                 tileSpec = TileSpec.create(HEADS_UP_TILE_SPEC),

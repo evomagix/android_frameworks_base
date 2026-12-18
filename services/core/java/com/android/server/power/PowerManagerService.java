@@ -1546,6 +1546,7 @@ public final class PowerManagerService extends SystemService
             mDisplayManager = mContext.getSystemService(DisplayManager.class);
             mWindowManagerInternal =  getLocalService(WindowManagerInternal.class);
             mAttentionDetector.systemReady(mContext);
+            mHandler.post(() -> new AppAutomationController(mContext).systemReady());
             mHandler.post(() -> new AppThermalProfileController(mContext).systemReady());
 
             SensorManager sensorManager = new SystemSensorManager(mContext, mHandler.getLooper());
