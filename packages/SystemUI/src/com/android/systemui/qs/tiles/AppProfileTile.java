@@ -35,7 +35,7 @@ public class AppProfileTile extends QSTileImpl<BooleanState> {
 
     public static final String TILE_SPEC = "app_thermal_profile";
     private static final String KEY_THERMAL_PROFILES = "custom_thermal_profiles";
-    private static final String[] LABELS = {"Equilibrado", "Ahorro", "Rendimiento", "Juego"};
+    private static final int[] LABEL_RES = {R.string.qs_app_profile_balanced, R.string.qs_app_profile_saver, R.string.qs_app_profile_perf, R.string.qs_app_profile_game};
 
     @Inject
     public AppProfileTile(
@@ -65,7 +65,7 @@ public class AppProfileTile extends QSTileImpl<BooleanState> {
 
     @Override
     public CharSequence getTileLabel() {
-        return "Perfil térmico";
+        return mContext.getString(R.string.qs_app_profile_label);
     }
 
     private String getTopPackage() {
@@ -124,8 +124,8 @@ public class AppProfileTile extends QSTileImpl<BooleanState> {
     protected void handleUpdateState(BooleanState state, Object arg) {
         String pkg = getTopPackage();
         int mode = TextUtils.isEmpty(pkg) ? 0 : loadMap().getOrDefault(pkg, 0);
-        state.label = "Perfil térmico";
-        state.secondaryLabel = LABELS[mode];
+        state.label = mContext.getString(R.string.qs_app_profile_label);
+        state.secondaryLabel = mContext.getString(LABEL_RES[mode]);
         state.value = mode != 0;
         state.state = mode != 0 ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE;
         state.icon = ResourceIcon.get(R.drawable.ic_qs_profiles);

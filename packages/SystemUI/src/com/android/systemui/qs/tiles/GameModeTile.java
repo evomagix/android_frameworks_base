@@ -58,7 +58,7 @@ public class GameModeTile extends QSTileImpl<BooleanState> {
 
     @Override
     public CharSequence getTileLabel() {
-        return "Modo Juego";
+        return mContext.getString(R.string.qs_game_mode_label);
     }
 
     private boolean isForced() {
@@ -77,8 +77,8 @@ public class GameModeTile extends QSTileImpl<BooleanState> {
     @Override
     protected void handleUpdateState(BooleanState state, Object arg) {
         boolean active = isForced();
-        state.label = "Modo Juego";
-        state.secondaryLabel = active ? "Activado" : "Automático";
+        state.label = mContext.getString(R.string.qs_game_mode_label);
+        state.secondaryLabel = mContext.getString(active ? R.string.qs_game_mode_on : R.string.qs_game_mode_auto);
         state.value = active;
         state.state = active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE;
         state.icon = ResourceIcon.get(R.drawable.ic_play_games);

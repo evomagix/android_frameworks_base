@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="qs_app_profile_label">Thermal profile</string>
+    <string name="qs_app_profile_balanced">Balanced</string>
+    <string name="qs_app_profile_saver">Power saver</string>
+    <string name="qs_app_profile_perf">Performance</string>
+    <string name="qs_app_profile_game">Gaming</string>
+    <string name="qs_game_mode_label">Game Mode</string>
+    <string name="qs_game_mode_on">Enabled</string>
+    <string name="qs_game_mode_auto">Automatic</string>
+</resources>

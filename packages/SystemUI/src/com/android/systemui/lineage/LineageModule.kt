@@ -199,7 +199,7 @@ interface LineageModule {
                 uiConfig =
                     QSTileUIConfig.Resource(
                         iconRes = R.drawable.ic_qs_profiles,
-                        labelRes = R.string.quick_settings_profiles_label
+                        labelRes = R.string.qs_app_profile_label
                     ),
                 instanceId = uiEventLogger.getNewInstanceId(),
                 category = TileCategory.UTILITIES,
@@ -214,7 +214,7 @@ interface LineageModule {
                 uiConfig =
                     QSTileUIConfig.Resource(
                         iconRes = R.drawable.ic_play_games,
-                        labelRes = R.string.quick_settings_profiles_label
+                        labelRes = R.string.qs_game_mode_label
                     ),
                 instanceId = uiEventLogger.getNewInstanceId(),
                 category = TileCategory.UTILITIES,
