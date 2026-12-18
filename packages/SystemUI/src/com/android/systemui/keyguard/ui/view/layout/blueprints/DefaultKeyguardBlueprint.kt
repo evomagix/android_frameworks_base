@@ -37,6 +37,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultUdfpsAccessi
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule.Companion.KEYGUARD_AMBIENT_INDICATION_AREA_SECTION
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule.Companion.KEYGUARD_BATTERY_CHARGING_SECTION
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSliceViewSection
+import com.android.systemui.keyguard.ui.view.layout.sections.IosKeyguardCapsulesSection
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardWeatherViewSection
 import com.android.systemui.keyguard.ui.view.layout.sections.SmartspaceSection
 import java.util.Optional
@@ -75,6 +76,7 @@ constructor(
     udfpsAccessibilityOverlaySection: DefaultUdfpsAccessibilityOverlaySection,
     axDynamicBarKeyguardChipSection: AxDynamicBarKeyguardChipSection,
     driftGlanceStackSection: DriftGlanceStackSection,
+    iosKeyguardCapsulesSection: IosKeyguardCapsulesSection,
 ) : KeyguardBlueprint {
     override val id: String = DEFAULT
 
@@ -97,6 +99,7 @@ constructor(
             clockSection,
             keyguardWeatherViewSection,
             keyguardSliceViewSection,
+            iosKeyguardCapsulesSection,
             defaultDeviceEntrySection,
             udfpsAccessibilityOverlaySection, // Add LAST: Intentionally has z-order above others
         )
