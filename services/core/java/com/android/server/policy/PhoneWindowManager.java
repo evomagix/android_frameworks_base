@@ -2121,6 +2121,11 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             mGlobalActions = mGlobalActionsFactory.get();
         }
         final boolean keyguardShowing = isKeyguardShowingAndNotOccluded();
+        if (keyguardShowing && Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), "custom_lockscreen_block_power", 0,
+                UserHandle.USER_CURRENT) == 1) {
+            return;
+        }
         mGlobalActions.showDialog(keyguardShowing, isDeviceProvisioned());
         // since it took two seconds of long press to bring this up,
         // poke the wake lock so they have some time to see the dialog.
