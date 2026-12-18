@@ -26,6 +26,7 @@ import com.android.systemui.qs.tiles.AmbientDisplayTile
 import com.android.systemui.qs.tiles.AODTile
 import com.android.systemui.qs.tiles.CaffeineTile
 import com.android.systemui.qs.tiles.AppProfileTile
+import com.android.systemui.qs.tiles.GameModeTile
 import com.android.systemui.qs.tiles.HeadsUpTile
 import com.android.systemui.qs.tiles.PowerShareTile
 import com.android.systemui.qs.tiles.ProfilesTile
@@ -76,6 +77,11 @@ interface LineageModule {
     @IntoMap
     @StringKey(HeadsUpTile.TILE_SPEC)
     fun bindHeadsUpTile(headsUpTile: HeadsUpTile): QSTileImpl<*>
+
+    @Binds
+    @IntoMap
+    @StringKey(GameModeTile.TILE_SPEC)
+    fun bindGameModeTile(gameModeTile: GameModeTile): QSTileImpl<*>
 
     @Binds
     @IntoMap
@@ -193,6 +199,21 @@ interface LineageModule {
                 uiConfig =
                     QSTileUIConfig.Resource(
                         iconRes = R.drawable.ic_qs_profiles,
+                        labelRes = R.string.quick_settings_profiles_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.UTILITIES,
+            )
+
+        @Provides
+        @IntoMap
+        @StringKey(GameModeTile.TILE_SPEC)
+        fun provideGameModeTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(GameModeTile.TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_play_games,
                         labelRes = R.string.quick_settings_profiles_label
                     ),
                 instanceId = uiEventLogger.getNewInstanceId(),
