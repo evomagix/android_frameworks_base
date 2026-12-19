@@ -143,7 +143,7 @@ constructor(
 
     var activeMediaPackageProvider: (() -> String?)? = null
 
-    private val seenSignatures = mutableMapOf<String, Long>()
+    private val seenSignatures = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     var onTimerEvent: ((IslandEvent.Timer) -> Unit)? = null
     var onAlarmEvent: ((IslandEvent.Alarm) -> Unit)? = null
@@ -510,7 +510,9 @@ constructor(
                         ?.let { a ->
                             val remoteInput = a.remoteInputs!!.first()
                             IslandEvent.ReplyAction(
-                                label = a.title ?: remoteInput.label ?: "Reply",
+                                label = a.title
+                                    ?: remoteInput.label
+                                    ?: context.getString(com.android.internal.R.string.reply),
                                 action = a,
                                 remoteInput = remoteInput,
                             )

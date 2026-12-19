@@ -676,7 +676,6 @@ constructor(
     }
 
     fun stopListening() {
-        if (!listening) return
         listening = false
         stopCharging()
         stopRinger()

@@ -782,12 +782,18 @@ private fun KeyguardTimerPanel(event: IslandEvent.Timer, interactor: IslandActio
         (remainingMs.toFloat() / event.originalDurationMs).coerceIn(0f, 1f)
     else 0f
 
-    val pulseTransition = rememberInfiniteTransition(label = "timer_pulse")
-    val pulseScale by pulseTransition.animateFloat(
-        initialValue = 1f, targetValue = if (remainingMs < 10_000L) 1.06f else 1f,
-        animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
-        label = "timer_pulse_scale",
-    )
+    val shouldPulse = remainingMs < 10_000L && !event.isPaused
+    val pulseScale = if (shouldPulse) {
+        val pulseTransition = rememberInfiniteTransition(label = "timer_pulse")
+        pulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
+            label = "timer_pulse_scale",
+        ).value
+    } else {
+        1f
+    }
 
     KeyguardPanelSurface {
         Column(
@@ -843,7 +849,10 @@ private fun KeyguardTimerPanel(event: IslandEvent.Timer, interactor: IslandActio
                         contentColor = colors.onAccent,
                         backgroundColor = colors.accent,
                         modifier = Modifier.weight(1f),
-                        onClick = { toggleAction.action.actionIntent?.sendWithBal(context) },
+                        onClick = {
+                            try { toggleAction.action.actionIntent?.sendWithBal(context) }
+                            catch (_: Exception) {}
+                        },
                     )
                 }
                 ExpressivePillButton(
@@ -927,7 +936,10 @@ private fun KeyguardStopwatchPanel(event: IslandEvent.Stopwatch, interactor: Isl
                         contentColor = colors.onAccent,
                         backgroundColor = colors.accent,
                         modifier = Modifier.weight(1f),
-                        onClick = { toggleAction.action.actionIntent?.sendWithBal(context) },
+                        onClick = {
+                            try { toggleAction.action.actionIntent?.sendWithBal(context) }
+                            catch (_: Exception) {}
+                        },
                     )
                 }
                 ExpressivePillButton(

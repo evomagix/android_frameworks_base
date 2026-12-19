@@ -745,7 +745,9 @@ private fun CallActions(
                 }
             }
             endAction?.let { action ->
-                val drawable = action.action.getIcon()?.loadDrawable(context)
+                val drawable = remember(action.action) {
+                    runCatching { action.action.getIcon()?.loadDrawable(context) }.getOrNull()
+                }
                 if (drawable != null) {
                     DrawableActionCircle(drawable, declineBg, declineFg) {
                         try { action.action.actionIntent?.sendWithBal(context) }

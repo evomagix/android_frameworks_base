@@ -918,6 +918,19 @@ class BroadcastQueueImpl extends BroadcastQueue {
         }
         r.setMatchingRecordsCache(matchingBroadcasts);
         boolean enqueuedBroadcast = false;
+        final boolean isBootBroadcast = r.intent != null
+                && (Intent.ACTION_BOOT_COMPLETED.equals(r.intent.getAction())
+                        || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(r.intent.getAction()));
+        final String autostartBlockedWrapped;
+        if (isBootBroadcast) {
+            final String raw = android.provider.Settings.Secure.getStringForUser(
+                    mService.mContext.getContentResolver(),
+                    "custom_autostart_blocked",
+                    r.userId);
+            autostartBlockedWrapped = (raw != null && !raw.isEmpty()) ? ("|" + raw + "|") : null;
+        } else {
+            autostartBlockedWrapped = null;
+        }
 
         for (int i = 0; i < r.receivers.size(); i++) {
             final Object receiver = r.receivers.get(i);
@@ -926,16 +939,9 @@ class BroadcastQueueImpl extends BroadcastQueue {
 
             // If this receiver is going to be skipped, skip it now itself and don't even enqueue
             // it.
-            if (r.intent != null
-                    && (Intent.ACTION_BOOT_COMPLETED.equals(r.intent.getAction())
-                            || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(r.intent.getAction()))) {
+            if (autostartBlockedWrapped != null) {
                 final String targetPkg = getReceiverPackageName(receiver);
-                final String blockedRaw = android.provider.Settings.Secure.getStringForUser(
-                        mService.mContext.getContentResolver(),
-                        "custom_autostart_blocked",
-                        r.userId);
-                if (targetPkg != null && blockedRaw != null
-                        && ("|" + blockedRaw + "|").contains("|" + targetPkg + "|")) {
+                if (targetPkg != null && autostartBlockedWrapped.contains("|" + targetPkg + "|")) {
                     setDeliveryState(null, null, r, i, receiver, BroadcastRecord.DELIVERY_SKIPPED,
                             "skipped by CustomOS autostart policy");
                     continue;

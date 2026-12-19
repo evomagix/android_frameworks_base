@@ -170,12 +170,13 @@ constructor(
         val statusBarTop = windowMetrics.windowInsets
             .getInsets(WindowInsets.Type.statusBars())
             .top
-        val hasCutout = windowMetrics.windowInsets
+        val cutoutTop = windowMetrics.windowInsets
             .getInsets(WindowInsets.Type.displayCutout())
-            .top > 0
+            .top
+        val topInsetPx = maxOf(statusBarTop, cutoutTop)
 
         val view = ComposeView(context).apply {
-            setContent { PlatformTheme { OverlayContent(viewModel, statusBarTop, hasCutout) } }
+            setContent { PlatformTheme { OverlayContent(viewModel, topInsetPx) } }
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_OUTSIDE -> {
@@ -227,6 +228,8 @@ constructor(
                 PixelFormat.TRANSLUCENT,
             )
         params.gravity = Gravity.TOP or Gravity.FILL_HORIZONTAL
+        params.layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         params.title = "AxDynamicBarExpanded"
 
         windowManager.addView(view, params)
@@ -241,6 +244,9 @@ constructor(
         shrinkRunnable?.let { mainHandler.removeCallbacks(it) }
         shrinkRunnable = null
         overlayView?.let { view ->
+            runCatching {
+                view.viewTreeObserver.removeOnComputeInternalInsetsListener(touchableInsetsListener)
+            }
             panelLifecycleOwner?.apply {
                 handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
                 handleLifecycleEvent(Lifecycle.Event.ON_STOP)
@@ -304,13 +310,12 @@ constructor(
 }
 
 @Composable
-private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, statusBarHeightPx: Int, hasCutout: Boolean) {
+private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, topInsetPx: Int) {
     val density = LocalDensity.current
     val isLargeScreen = Utilities.isLargeScreen(LocalContext.current)
 
     val largeScreenExtra = if (isLargeScreen) 4.dp else 0.dp
-    val topPad = if (hasCutout) largeScreenExtra
-        else with(density) { statusBarHeightPx.toDp() } + largeScreenExtra
+    val topPad = with(density) { topInsetPx.toDp() } + 6.dp + largeScreenExtra
     val chipState by viewModel.chipState.collectAsStateWithLifecycle()
     val isExpanded by viewModel.isExpanded.collectAsStateWithLifecycle()
     val uiState by viewModel.interactor.uiState.collectAsStateWithLifecycle()

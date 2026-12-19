@@ -15,6 +15,7 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.ArrayMap;
 import android.util.Slog;
+import android.view.Surface;
 
 public final class AppAutomationController {
     private static final String TAG = "AppAutomation";
@@ -43,8 +44,12 @@ public final class AppAutomationController {
     private float mOrigPeakHz = 120f;
     private float mOrigMinHz = 0f;
     private int mOrigRotation = 0;
+    private int mOrigUserRotation = Surface.ROTATION_0;
     private int mOrigDaltonizerEnabled = 0;
     private int mOrigDaltonizerMode = -1;
+    private boolean mAppliedHz = false;
+    private boolean mAppliedRotation = false;
+    private boolean mAppliedGrayscale = false;
 
     public AppAutomationController(Context context) {
         mContext = context;
@@ -117,11 +122,23 @@ public final class AppAutomationController {
 
         if (rule == null) {
             if (mHasBackup) {
-                Settings.System.putFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, mOrigPeakHz, userId);
-                Settings.System.putFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, mOrigMinHz, userId);
-                Settings.System.putIntForUser(cr, Settings.System.ACCELEROMETER_ROTATION, mOrigRotation, userId);
-                Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER_ENABLED, mOrigDaltonizerEnabled, userId);
-                Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER, mOrigDaltonizerMode, userId);
+                if (mAppliedHz) {
+                    Settings.System.putFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, mOrigPeakHz, userId);
+                    Settings.System.putFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, mOrigMinHz, userId);
+                    mAppliedHz = false;
+                }
+                if (mAppliedRotation) {
+                    Settings.System.putIntForUser(cr, Settings.System.ACCELEROMETER_ROTATION, mOrigRotation, userId);
+                    Settings.System.putIntForUser(cr, Settings.System.USER_ROTATION, mOrigUserRotation, userId);
+                    mAppliedRotation = false;
+                }
+                if (mAppliedGrayscale) {
+                    Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER_ENABLED, mOrigDaltonizerEnabled, userId);
+                    if (mOrigDaltonizerMode >= 0) {
+                        Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER, mOrigDaltonizerMode, userId);
+                    }
+                    mAppliedGrayscale = false;
+                }
                 mHasBackup = false;
             }
             return;
@@ -131,6 +148,7 @@ public final class AppAutomationController {
             mOrigPeakHz = Settings.System.getFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, 120f, userId);
             mOrigMinHz = Settings.System.getFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, 0f, userId);
             mOrigRotation = Settings.System.getIntForUser(cr, Settings.System.ACCELEROMETER_ROTATION, 0, userId);
+            mOrigUserRotation = Settings.System.getIntForUser(cr, Settings.System.USER_ROTATION, Surface.ROTATION_0, userId);
             mOrigDaltonizerEnabled = Settings.Secure.getIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER_ENABLED, 0, userId);
             mOrigDaltonizerMode = Settings.Secure.getIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER, -1, userId);
             mHasBackup = true;
@@ -140,30 +158,42 @@ public final class AppAutomationController {
         if (rule.hz == 60) {
             Settings.System.putFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, 60f, userId);
             Settings.System.putFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, 60f, userId);
+            mAppliedHz = true;
         } else if (rule.hz == 120) {
             Settings.System.putFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, 120f, userId);
             Settings.System.putFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, 120f, userId);
-        } else {
+            mAppliedHz = true;
+        } else if (mAppliedHz) {
             Settings.System.putFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, mOrigPeakHz, userId);
             Settings.System.putFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, mOrigMinHz, userId);
+            mAppliedHz = false;
         }
 
-        // 2. Rotación
+        // 2. Rotación (2 = Vertical forzado)
         if (rule.rotation == 1) {
             Settings.System.putIntForUser(cr, Settings.System.ACCELEROMETER_ROTATION, 1, userId);
+            mAppliedRotation = true;
         } else if (rule.rotation == 2) {
             Settings.System.putIntForUser(cr, Settings.System.ACCELEROMETER_ROTATION, 0, userId);
-        } else {
+            Settings.System.putIntForUser(cr, Settings.System.USER_ROTATION, Surface.ROTATION_0, userId);
+            mAppliedRotation = true;
+        } else if (mAppliedRotation) {
             Settings.System.putIntForUser(cr, Settings.System.ACCELEROMETER_ROTATION, mOrigRotation, userId);
+            Settings.System.putIntForUser(cr, Settings.System.USER_ROTATION, mOrigUserRotation, userId);
+            mAppliedRotation = false;
         }
 
         // 3. Escala de grises (Monocromo = 0)
         if (rule.grayscale) {
             Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER, 0, userId);
             Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER_ENABLED, 1, userId);
-        } else {
+            mAppliedGrayscale = true;
+        } else if (mAppliedGrayscale) {
             Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER_ENABLED, mOrigDaltonizerEnabled, userId);
-            Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER, mOrigDaltonizerMode, userId);
+            if (mOrigDaltonizerMode >= 0) {
+                Settings.Secure.putIntForUser(cr, Settings.Secure.ACCESSIBILITY_DISPLAY_DALTONIZER, mOrigDaltonizerMode, userId);
+            }
+            mAppliedGrayscale = false;
         }
     }
 }

@@ -14,6 +14,9 @@ import com.android.systemui.axdynamicbar.data.source.SystemIslandManager
 import com.android.systemui.axdynamicbar.data.source.TorchIslandManager
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarSettings
 import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.axdynamicbar.model.NOTIFICATION_DECAY_MS
+import com.android.systemui.axdynamicbar.model.NOTIFICATION_FRESH_PRIORITY
+import com.android.systemui.axdynamicbar.model.NOTIFICATION_STALE_PRIORITY
 import com.android.systemui.dagger.SysUISingleton
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -244,7 +247,16 @@ constructor(
         }
 
         return allEvents.map { events ->
-            events.sorted()
+            val snapshotNow = System.currentTimeMillis()
+            events.sortedByDescending { ev ->
+                if (ev is IslandEvent.Notification) {
+                    if (snapshotNow - ev.createdAt < NOTIFICATION_DECAY_MS)
+                        NOTIFICATION_FRESH_PRIORITY
+                    else NOTIFICATION_STALE_PRIORITY
+                } else {
+                    ev.priority
+                }
+            }
         }.distinctUntilChanged { old, new ->
             old.size == new.size && old.indices.all { i ->
                 old[i].withoutDrawables() == new[i].withoutDrawables()

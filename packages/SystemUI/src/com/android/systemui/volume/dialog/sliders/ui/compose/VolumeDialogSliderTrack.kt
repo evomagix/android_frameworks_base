@@ -68,8 +68,7 @@ fun SliderTrack(
     useDriftVolumeStyle: Boolean = true,
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val driftVolumeStyle = rememberVolumeStyle()
-    val volumeStyle = if (useDriftVolumeStyle) driftVolumeStyle else VOLUME_STYLE_STOCK
+    val volumeStyle = if (useDriftVolumeStyle) rememberVolumeStyle() else VOLUME_STYLE_STOCK
     val measurePolicy =
         remember(sliderState, isRtl, isVertical, thumbTrackGapSize) {
             TrackMeasurePolicy(

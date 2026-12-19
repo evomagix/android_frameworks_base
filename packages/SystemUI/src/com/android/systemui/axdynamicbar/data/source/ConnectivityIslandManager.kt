@@ -13,6 +13,7 @@ import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.res.R
 import com.android.systemui.statusbar.policy.BluetoothController
 import com.android.systemui.statusbar.policy.HotspotController
 import com.android.systemui.statusbar.policy.vpn.domain.interactor.VpnInteractor
@@ -104,7 +105,8 @@ constructor(
                         }
                     _bluetoothEvent.value =
                         IslandEvent.Bluetooth(
-                            deviceName = device.getName() ?: "Unknown Device",
+                            deviceName = device.getName()
+                                ?: context.getString(R.string.ax_dynamic_bar_bluetooth_device),
                             batteryLevel = device.getBatteryLevel(),
                             address = device.getAddress(),
                             deviceIcon = iconPair?.first,
@@ -365,7 +367,6 @@ constructor(
     }
 
     fun stopListening() {
-        if (!listening) return
         listening = false
         stopBluetooth()
         stopHotspot()

@@ -224,7 +224,7 @@ class AppTrackingIslandManager @Inject constructor(@Application private val cont
         }
     }
 
-    private val launcherIntentCache = HashMap<String, Boolean>()
+    private val launcherIntentCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     private fun hasLauncherIntent(pkg: String): Boolean =
         launcherIntentCache.getOrPut(pkg) {

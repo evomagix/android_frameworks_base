@@ -42,6 +42,9 @@ import com.android.axion.compose.lifecycle.repeatWhenAttached
 import com.android.compose.theme.PlatformTheme
 import com.android.systemui.axion.volume.ui.composable.AxionVolumeDialogContent
 import com.android.systemui.axion.volume.ui.viewmodel.AxionVolumeDialogViewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.android.systemui.axion.volume.ui.viewmodel.VisibilityState
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.res.R
@@ -54,7 +57,7 @@ class AxionVolumeDialog @Inject constructor(
 
     private var wakeLock: PowerManager.WakeLock? = null
     var isExpanded: Boolean = false
-    var isLeftSide: Boolean = false
+    var isLeftSide: Boolean by mutableStateOf(false)
 
     init {
         with(window!!) {

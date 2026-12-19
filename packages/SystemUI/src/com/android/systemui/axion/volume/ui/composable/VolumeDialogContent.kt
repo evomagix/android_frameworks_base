@@ -64,6 +64,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.axion.blur.AxBlurLifecycle
 import com.android.axion.blur.AxBlurSurface
@@ -315,7 +317,8 @@ private fun ContentScope.CollapsedPanelContent(
                 modifier = Modifier
                     .requiredWidth(CollapsedPanelWidth)
                     .element(VolumeElements.PanelCard)
-                    .clip(CardShape),
+                    .clip(CardShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CardShape),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(

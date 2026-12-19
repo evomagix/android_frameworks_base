@@ -321,12 +321,18 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
                 horizontalArrangement = Arrangement.spacedBy(SpaceLg),
             ) {
                 event.actions.forEach { action ->
-                    val isDestructive = action.label.toString().lowercase().let {
-                        it.contains("decline") || it.contains("reject") || it.contains("hang up")
-                    }
-                    val isAnswer = action.label.toString().lowercase().let {
-                        it.contains("answer") || it.contains("accept")
-                    }
+                    val labelLower = action.label.toString().lowercase()
+                    val isDestructive = labelLower.contains("decline") ||
+                        labelLower.contains("reject") ||
+                        labelLower.contains("hang up") ||
+                        labelLower.contains("rechazar") ||
+                        labelLower.contains("colgar") ||
+                        labelLower.contains("finalizar")
+                    val isAnswer = labelLower.contains("answer") ||
+                        labelLower.contains("accept") ||
+                        labelLower.contains("responder") ||
+                        labelLower.contains("contestar") ||
+                        labelLower.contains("aceptar")
                     val tint = when {
                         isDestructive -> declineTint
                         isAnswer -> answerTint

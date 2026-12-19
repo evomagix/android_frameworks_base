@@ -59,6 +59,11 @@ public final class GameModeController {
     private float mOrigMinHz = 0f;
     private float mOrigBackLeft = 1.0f;
     private float mOrigBackRight = 1.0f;
+    private boolean mHzApplied = false;
+    private boolean mBrightnessApplied = false;
+    private boolean mHeadsUpApplied = false;
+    private boolean mDndApplied = false;
+    private boolean mGesturesApplied = false;
 
     public GameModeController(Context context) {
         mContext = context;
@@ -183,33 +188,39 @@ public final class GameModeController {
         }
 
         // 2. 120 Hz fijos
-        if (Settings.Secure.getIntForUser(cr, KEY_120HZ, 1, userId) == 1) {
+        mHzApplied = Settings.Secure.getIntForUser(cr, KEY_120HZ, 1, userId) == 1;
+        if (mHzApplied) {
             Settings.System.putFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, 120f, userId);
             Settings.System.putFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, 120f, userId);
         }
 
         // 3. Bloquear brillo automático
-        if (Settings.Secure.getIntForUser(cr, KEY_LOCK_BRIGHTNESS, 1, userId) == 1) {
+        mBrightnessApplied = Settings.Secure.getIntForUser(cr, KEY_LOCK_BRIGHTNESS, 1, userId) == 1;
+        if (mBrightnessApplied) {
             Settings.System.putIntForUser(
                     cr, Settings.System.SCREEN_BRIGHTNESS_MODE,
                     Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL, userId);
         }
 
         // 4. Ocultar notificaciones flotantes (Heads-up)
-        if (Settings.Secure.getIntForUser(cr, KEY_BLOCK_HEADSUP, 1, userId) == 1) {
+        mHeadsUpApplied = Settings.Secure.getIntForUser(cr, KEY_BLOCK_HEADSUP, 1, userId) == 1;
+        if (mHeadsUpApplied) {
             Settings.Global.putInt(cr, Settings.Global.HEADS_UP_NOTIFICATIONS_ENABLED, 0);
         }
 
         // 5. No Molestar
+        mDndApplied = false;
         if (Settings.Secure.getIntForUser(cr, KEY_DND, 0, userId) == 1 && mNotificationManager != null) {
             try {
                 mNotificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                mDndApplied = true;
             } catch (Throwable ignored) {
             }
         }
 
         // 6. Bloquear gestos laterales accidentales
-        if (Settings.Secure.getIntForUser(cr, KEY_BLOCK_GESTURES, 1, userId) == 1) {
+        mGesturesApplied = Settings.Secure.getIntForUser(cr, KEY_BLOCK_GESTURES, 1, userId) == 1;
+        if (mGesturesApplied) {
             Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_left", 0.0f, userId);
             Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_right", 0.0f, userId);
         }
@@ -232,18 +243,31 @@ public final class GameModeController {
         }
         mActiveGamePkg = "";
 
-        Settings.System.putFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, mOrigPeakHz, userId);
-        Settings.System.putFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, mOrigMinHz, userId);
-        Settings.System.putIntForUser(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, mOrigBrightnessMode, userId);
-        Settings.Global.putInt(cr, Settings.Global.HEADS_UP_NOTIFICATIONS_ENABLED, mOrigHeadsUp);
-        Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_left", mOrigBackLeft, userId);
-        Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_right", mOrigBackRight, userId);
+        if (mHzApplied) {
+            Settings.System.putFloatForUser(cr, Settings.System.PEAK_REFRESH_RATE, mOrigPeakHz, userId);
+            Settings.System.putFloatForUser(cr, Settings.System.MIN_REFRESH_RATE, mOrigMinHz, userId);
+            mHzApplied = false;
+        }
+        if (mBrightnessApplied) {
+            Settings.System.putIntForUser(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, mOrigBrightnessMode, userId);
+            mBrightnessApplied = false;
+        }
+        if (mHeadsUpApplied) {
+            Settings.Global.putInt(cr, Settings.Global.HEADS_UP_NOTIFICATIONS_ENABLED, mOrigHeadsUp);
+            mHeadsUpApplied = false;
+        }
+        if (mGesturesApplied) {
+            Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_left", mOrigBackLeft, userId);
+            Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_right", mOrigBackRight, userId);
+            mGesturesApplied = false;
+        }
 
-        if (mNotificationManager != null && Settings.Secure.getIntForUser(cr, KEY_DND, 0, userId) == 1) {
+        if (mDndApplied && mNotificationManager != null) {
             try {
                 mNotificationManager.setInterruptionFilter(mOrigInterruptionFilter);
             } catch (Throwable ignored) {
             }
+            mDndApplied = false;
         }
     }
 }

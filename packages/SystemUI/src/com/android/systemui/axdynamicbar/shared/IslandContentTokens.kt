@@ -693,7 +693,7 @@ internal fun formatTimeAgo(timestampMs: Long, res: android.content.res.Resources
 
 @Composable
 internal fun Drawable.toScaledBitmap(sizeDp: Dp): ImageBitmap {
-    val px = with(LocalDensity.current) { sizeDp.roundToPx() }
+    val px = with(LocalDensity.current) { sizeDp.roundToPx() }.coerceAtLeast(1)
     return remember(this, px) { toBitmap(px, px).asImageBitmap() }
 }
 
@@ -710,13 +710,23 @@ internal fun Drawable.toSquareScaledBitmap(sizeDp: Dp): ImageBitmap {
 
 private fun centerCropSquare(drawable: Drawable, px: Int): Bitmap {
     if (drawable is BitmapDrawable && drawable.bitmap != null) {
-        val src = drawable.bitmap
-        val side = minOf(src.width, src.height)
-        val left = (src.width - side) / 2
-        val top = (src.height - side) / 2
-        val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-        Canvas(out).drawBitmap(src, Rect(left, top, left + side, top + side), Rect(0, 0, px, px), null)
-        return out
+        val raw = drawable.bitmap
+        if (!raw.isRecycled) {
+            val src = if (raw.config == Bitmap.Config.HARDWARE) {
+                raw.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                raw
+            }
+            if (src != null) {
+                val side = minOf(src.width, src.height)
+                val left = (src.width - side) / 2
+                val top = (src.height - side) / 2
+                val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                Canvas(out).drawBitmap(src, Rect(left, top, left + side, top + side), Rect(0, 0, px, px), null)
+                if (src !== raw) src.recycle()
+                return out
+            }
+        }
     }
     val w = drawable.intrinsicWidth
     val h = drawable.intrinsicHeight

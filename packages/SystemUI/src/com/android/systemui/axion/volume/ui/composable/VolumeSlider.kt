@@ -22,6 +22,7 @@ import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -355,7 +356,8 @@ private fun VolumeSlider(
  *  with a column of dots marking the empty part. Nothing else, no thumb. */
 @Composable
 private fun AuroraTrack(fraction: Float) {
-    val fill = MaterialTheme.colorScheme.primary
+    val fill = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.inversePrimary
     val dot = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.32f)
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = AuroraTrackWidth.toPx()

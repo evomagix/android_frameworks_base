@@ -168,7 +168,12 @@ class AxionVolumeRepositoryImpl @Inject constructor(
         .flowOn(backgroundDispatcher)
 
     override val inCallFlow: Flow<Boolean> = conflatedCallbackFlow {
-        val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+        val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+        if (telephonyManager == null) {
+            trySend(false)
+            awaitClose {}
+            return@conflatedCallbackFlow
+        }
 
         val callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
             override fun onCallStateChanged(state: Int) {
@@ -176,11 +181,20 @@ class AxionVolumeRepositoryImpl @Inject constructor(
             }
         }
 
-        telephonyManager.registerTelephonyCallback(context.mainExecutor, callback)
-        trySend(telephonyManager.callState != TelephonyManager.CALL_STATE_IDLE)
+        val registered = runCatching {
+            telephonyManager.registerTelephonyCallback(context.mainExecutor, callback)
+            trySend(telephonyManager.callState != TelephonyManager.CALL_STATE_IDLE)
+            true
+        }.getOrDefault(false)
+
+        if (!registered) {
+            trySend(false)
+        }
 
         awaitClose {
-            telephonyManager.unregisterTelephonyCallback(callback)
+            if (registered) {
+                runCatching { telephonyManager.unregisterTelephonyCallback(callback) }
+            }
         }
     }
     .distinctUntilChanged()
@@ -225,22 +239,7 @@ class AxionVolumeRepositoryImpl @Inject constructor(
         _activeAppPackageName.value = packageName
     }
 
-    override val activeAppVolumes: Flow<List<AxionAppVolumeModel>> = isShowing
-        .flatMapLatest { showing ->
-            if (!showing) {
-                flowOf(emptyList())
-            } else {
-                flow {
-                    while (currentCoroutineContext().isActive) {
-                        emit(getAppVolumes())
-                        delay(1000)
-                    }
-                }
-            }
-        }
-        .distinctUntilChanged()
-        .flowOn(backgroundDispatcher)
-        .shareIn(applicationScope, SharingStarted.WhileSubscribed(5000), 1)
+    override val activeAppVolumes: Flow<List<AxionAppVolumeModel>> = flowOf(emptyList())
 
     private fun <T> settingsFlow(uri: android.net.Uri, getValue: () -> T): Flow<T> = conflatedCallbackFlow {
         val observer = object : ContentObserver(mainHandler) {

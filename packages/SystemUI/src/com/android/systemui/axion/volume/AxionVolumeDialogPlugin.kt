@@ -228,7 +228,10 @@ class AxionVolumeDialogPlugin @Inject constructor(
     override fun destroy() {
         controller.removeCallback(controllerCallbacks)
         autoDismissJob?.cancel()
-        dialog.dismiss()
+        if (::dialog.isInitialized) {
+            dialog.isWakeLockAcquired = false
+            dialog.dismiss()
+        }
         pluginScope?.cancel()
         pluginScope = null
         callback = null

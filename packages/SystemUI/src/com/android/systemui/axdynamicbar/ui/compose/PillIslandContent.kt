@@ -918,7 +918,7 @@ private fun SportsText(event: IslandEvent.Sports, modifier: Modifier, overrideCo
     val scoreText = when {
         event.score1.isNotEmpty() -> "${event.score1}-${event.score2}"
         event.team2Name.isEmpty() -> event.team1Name
-        else -> "vs"
+        else -> stringResource(R.string.ax_dynamic_bar_sports_vs)
     }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(scoreText, color = color, style = PillAccent, maxLines = 1)
@@ -1521,7 +1521,7 @@ fun BadgedContactIcon(
 @Composable
 fun PulsingDot(color: Color, size: Dp = 8.dp, durationMs: Int = 600, minAlpha: Float = AlphaDisabled) {
     val transition = rememberInfiniteTransition(label = "pulse_${color.value}")
-    val alpha by
+    val alphaState =
         transition.animateFloat(
             initialValue = 1f,
             targetValue = minAlpha,
@@ -1529,7 +1529,13 @@ fun PulsingDot(color: Color, size: Dp = 8.dp, durationMs: Int = 600, minAlpha: F
                 infiniteRepeatable(tween(durationMs, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "pulse_alpha",
         )
-    Box(modifier = Modifier.size(size).clip(CircleShape).background(color.copy(alpha = alpha)))
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer { alpha = alphaState.value }
+            .clip(CircleShape)
+            .background(color)
+    )
 }
 
 @Composable
