@@ -79,8 +79,10 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -176,6 +178,11 @@ fun BrightnessSlider(
             }
         }
     val context = LocalContext.current
+    val hapticFeedback = LocalHapticFeedback.current
+    val pillStyle = rememberBrightnessPillStyle(context)
+    val effectiveDimensions = remember(dimensions, pillStyle) {
+        effectiveDimensionsForPill(dimensions, pillStyle)
+    }
     val painter: Painter by
         produceState<Painter>(
             initialValue = ColorPainter(Color.Transparent),
@@ -191,7 +198,7 @@ fun BrightnessSlider(
             }
         }
     val activeIconColor = colors.activeTickColor
-    val iconSize = dimensions.iconSize
+    val iconSize = effectiveDimensions.iconSize
     val inactiveIconColor = colors.inactiveTickColor
     // Offset from the right
     val trackIcon: DrawScope.(Offset, Color, Float) -> Unit = remember {
@@ -249,7 +256,11 @@ fun BrightnessSlider(
                 if (enabled) {
                     if (!overriddenByAppState) {
                         hapticsViewModel.onValueChange(it)
-                        value = it.toInt()
+                        val next = it.toInt()
+                        if (next != value && (next == valueRange.first || next == valueRange.last)) {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        value = next
                         onDrag(value)
                     }
                 }
@@ -281,12 +292,14 @@ fun BrightnessSlider(
                 },
         interactionSource = interactionSource,
         thumb = {
-            SliderDefaults.Thumb(
-                interactionSource = interactionSource,
-                enabled = enabled,
-                thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
-                colors = colors,
-            )
+            if (!pillStyle) {
+                SliderDefaults.Thumb(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    thumbSize = DpSize(effectiveDimensions.thumbWidth, effectiveDimensions.thumbHeight),
+                    colors = colors,
+                )
+            }
         },
         track = { sliderState ->
             var showIconActive by remember { mutableStateOf(true) }
@@ -316,6 +329,9 @@ fun BrightnessSlider(
                 }
             }
 
+            val trackCornerSize = if (pillStyle) 22.dp else SliderTrackRoundedCorner
+            val thumbTrackGap = if (pillStyle) 0.dp else ThumbTrackGapSize
+
             SliderDefaults.Track(
                 sliderState = sliderState,
                 modifier =
@@ -325,7 +341,7 @@ fun BrightnessSlider(
                             iconInactiveAlphaAnimatable.value exportAs
                                 BrightnessSliderMotionTestKeys.InactiveIconAlpha
                         }
-                        .height(dimensions.trackHeight)
+                        .height(effectiveDimensions.trackHeight)
                         .drawWithContent {
                             drawContent()
 
@@ -333,8 +349,8 @@ fun BrightnessSlider(
                             val activeTrackStart = 0f
                             val activeTrackEnd =
                                 size.width * sliderState.coercedValueAsFraction -
-                                    ThumbTrackGapSize.toPx()
-                            val inactiveTrackStart = activeTrackEnd + ThumbTrackGapSize.toPx() * 2
+                                    thumbTrackGap.toPx()
+                            val inactiveTrackStart = activeTrackEnd + thumbTrackGap.toPx() * 2
                             val inactiveTrackEnd = size.width
 
                             val activeTrackWidth = activeTrackEnd - activeTrackStart
@@ -361,10 +377,10 @@ fun BrightnessSlider(
                                 )
                             }
                         },
-                trackCornerSize = SliderTrackRoundedCorner,
-                trackInsideCornerSize = 2.dp,
+                trackCornerSize = trackCornerSize,
+                trackInsideCornerSize = if (pillStyle) 22.dp else 2.dp,
                 drawStopIndicator = null,
-                thumbTrackGapSize = ThumbTrackGapSize,
+                thumbTrackGapSize = thumbTrackGap,
                 colors = colors,
             )
         },
@@ -401,6 +417,58 @@ private fun Modifier.sliderBackground(
         drawRoundRect(color = color, topLeft = offset, size = newSize, cornerRadius = cornerRadius)
     }
 }
+
+private fun readBrightnessPillStyle(cr: ContentResolver): Boolean =
+    try {
+        android.provider.Settings.System.getIntForUser(
+            cr,
+            "qs_brightness_pill",
+            1,
+            UserHandle.USER_CURRENT,
+        ) == 1
+    } catch (_: Throwable) {
+        true
+    }
+
+@Composable
+private fun rememberBrightnessPillStyle(context: Context): Boolean {
+    val cr = context.contentResolver
+    var pillStyle by remember(cr) { mutableStateOf(readBrightnessPillStyle(cr)) }
+    DisposableEffect(cr) {
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                context.mainExecutor.execute {
+                    pillStyle = readBrightnessPillStyle(cr)
+                }
+            }
+        }
+        cr.registerContentObserver(
+            android.provider.Settings.System.getUriFor("qs_brightness_pill"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        onDispose {
+            cr.unregisterContentObserver(observer)
+        }
+    }
+    return pillStyle
+}
+
+private fun effectiveDimensionsForPill(
+    dimensions: BrightnessSliderDimensions,
+    pillStyle: Boolean,
+): BrightnessSliderDimensions =
+    if (pillStyle) {
+        dimensions.copy(
+            thumbHeight = 44.dp,
+            thumbWidth = 0.dp,
+            trackHeight = 44.dp,
+            backgroundRoundedCorner = 28.dp,
+        )
+    } else {
+        dimensions
+    }
 
 private fun readShowAutoBrightness(cr: ContentResolver): Boolean =
     try {
@@ -466,6 +534,10 @@ fun BrightnessSliderContainer(
     }
     val autoMode = viewModel.autoMode
     val context = LocalContext.current
+    val pillStyle = rememberBrightnessPillStyle(context)
+    val effectiveDimensions = remember(dimensions, pillStyle) {
+        effectiveDimensionsForPill(dimensions, pillStyle)
+    }
     val coroutineScope = rememberCoroutineScope()
     val restriction by
         viewModel.policyRestriction.collectAsStateWithLifecycle(
@@ -527,12 +599,12 @@ fun BrightnessSliderContainer(
             modifier =
                 Modifier.borderOnFocus(
                         color = MaterialTheme.colorScheme.secondary,
-                        cornerSize = CornerSize(SliderTrackRoundedCorner),
+                        cornerSize = CornerSize(if (pillStyle) 24.dp else SliderTrackRoundedCorner),
                     )
                     .then(if (viewModel.showMirror) Modifier.drawInOverlay() else Modifier)
                     .sliderBackground(
                         DpSize(dimensions.backgroundFrameWidth, dimensions.backgroundFrameHeight),
-                        dimensions.backgroundRoundedCorner,
+                        effectiveDimensions.backgroundRoundedCorner,
                         containerColor,
                     )
                     .fillMaxWidth()
