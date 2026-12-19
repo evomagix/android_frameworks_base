@@ -443,6 +443,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     // Animators.
     private ObjectAnimator mColorFadeOffAnimator;
     private DualRampAnimator<DisplayPowerState> mScreenBrightnessRampAnimator;
+    private int mScreenOffAnimation;
 
     // True if this DisplayPowerController has been stopped and should no longer be running.
     private boolean mStopped;
@@ -720,6 +721,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         }
 
         handleBrightnessModeChange();
+        updateScreenOffAnimation();
         if (mBrightnessTracker != null) {
             mBrightnessTracker.onSwitchUser(newUserId);
         }
@@ -1027,7 +1029,11 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
         mContext.getContentResolver().registerContentObserver(
                 LineageSettings.System.getUriFor(LineageSettings.System.AUTO_BRIGHTNESS_ONE_SHOT),
                 false /*notifyForDescendants*/, mSettingsObserver, UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor("screen_off_animation"),
+                false /*notifyForDescendants*/, mSettingsObserver, UserHandle.USER_ALL);
         handleBrightnessModeChange();
+        updateScreenOffAnimation();
     }
 
     private void setUpDisplayBrightnessReporter() {
@@ -2348,9 +2354,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 mPendingScreenOff = false;
                 mPowerState.dismissColorFadeResources();
             } else if (performScreenOffTransition
-                    && mPowerState.prepareColorFade(mContext,
-                    mColorFadeFadesConfig
-                            ? ColorFade.MODE_FADE : ColorFade.MODE_COOL_DOWN)
+                    && mPowerState.prepareColorFade(mContext, getScreenOffAnimationMode())
                     && mPowerState.getScreenState() != Display.STATE_OFF) {
                 // Perform the screen off animation.
                 mColorFadeOffAnimator.start();
@@ -2360,6 +2364,18 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 mColorFadeOffAnimator.end();
             }
         }
+    }
+
+    private void updateScreenOffAnimation() {
+        mScreenOffAnimation = Settings.System.getIntForUser(
+                mContext.getContentResolver(), "screen_off_animation", 0,
+                UserHandle.USER_CURRENT);
+    }
+
+    private int getScreenOffAnimationMode() {
+        if (mScreenOffAnimation == 1) return ColorFade.MODE_CRT;
+        if (mScreenOffAnimation == 2) return ColorFade.MODE_SCALE;
+        return mColorFadeFadesConfig ? ColorFade.MODE_FADE : ColorFade.MODE_COOL_DOWN;
     }
 
     private final Runnable mCleanListener = this::sendUpdatePowerState;
@@ -3060,6 +3076,8 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                 Slog.i(mTag, "Update for charging experience. Enable: "
                         + mIsWearChargingExperienceEnabled);
                 sendUpdatePowerState();
+            } else if (uri.equals(Settings.System.getUriFor("screen_off_animation"))) {
+                updateScreenOffAnimation();
             } else {
                 handleSettingsChange();
             }

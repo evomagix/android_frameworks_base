@@ -116,7 +116,7 @@ final class ColorFade {
     private final float mProjMatrix[] = new float[16];
     private final int[] mGLBuffers = new int[2];
     private int mTexCoordLoc, mVertexLoc, mTexUnitLoc, mProjMatrixLoc, mTexMatrixLoc;
-    private int mOpacityLoc, mGammaLoc;
+    private int mOpacityLoc, mGammaLoc, mCenterLoc, mScaleLoc;
     private int mProgram;
 
     // Vertex and corresponding texture coordinates.
@@ -140,6 +140,8 @@ final class ColorFade {
      * Animates a simple dim layer to fade the contents of the screen in or out progressively.
      */
     public static final int MODE_FADE = 2;
+    public static final int MODE_CRT = 3;
+    public static final int MODE_SCALE = 4;
 
     public ColorFade(int displayId) {
         this(displayId, LocalServices.getService(DisplayManagerInternal.class));
@@ -231,7 +233,7 @@ final class ColorFade {
         // times.  The rest of the animation should run smoothly thereafter.
         // The frames we draw here aren't visible because we are essentially just
         // painting the screenshot as-is.
-        if (mode == MODE_COOL_DOWN) {
+        if (mode == MODE_COOL_DOWN || mode == MODE_CRT || mode == MODE_SCALE) {
             for (int i = 0; i < DEJANK_FRAMES; i++) {
                 draw(1.0f);
             }
@@ -296,6 +298,8 @@ final class ColorFade {
 
         mOpacityLoc = GLES20.glGetUniformLocation(mProgram, "opacity");
         mGammaLoc = GLES20.glGetUniformLocation(mProgram, "gamma");
+        mCenterLoc = GLES20.glGetUniformLocation(mProgram, "u_center");
+        mScaleLoc = GLES20.glGetUniformLocation(mProgram, "u_scale");
         mTexUnitLoc = GLES20.glGetUniformLocation(mProgram, "texUnit");
 
         GLES20.glUseProgram(mProgram);
@@ -315,11 +319,13 @@ final class ColorFade {
         setQuad(mVertexBuffer, 0, 0, mDisplayWidth, mDisplayHeight);
 
         // Setup GL Textures
+        int texFilter = (mMode == MODE_CRT || mMode == MODE_SCALE)
+                ? GLES20.GL_LINEAR : GLES20.GL_NEAREST;
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER,
-                GLES20.GL_NEAREST);
+                texFilter);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER,
-                GLES20.GL_NEAREST);
+                texFilter);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S,
                 GLES20.GL_CLAMP_TO_EDGE);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T,
@@ -466,12 +472,37 @@ final class ColorFade {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
 
             // Draw the frame.
-            double one_minus_level = 1 - level;
-            double cos = Math.cos(Math.PI * one_minus_level);
-            double sign = cos < 0 ? -1 : 1;
-            float opacity = (float) -Math.pow(one_minus_level, 2) + 1;
-            float gamma = (float) ((0.5d * sign * Math.pow(cos, 2) + 0.5d) * 0.9d + 0.1d);
-            drawFaded(opacity, 1.f / gamma);
+            float scaleX = 1.0f;
+            float scaleY = 1.0f;
+            float opacity;
+            float gamma;
+            if (mMode == MODE_CRT) {
+                if (level >= 0.45f) {
+                    float t = (level - 0.45f) / 0.55f;
+                    scaleY = 0.008f + 0.992f * (t * t);
+                    opacity = 1.0f + 0.35f * (1.0f - t);
+                } else {
+                    float t = level / 0.45f;
+                    scaleX = t * t;
+                    scaleY = 0.008f * t;
+                    opacity = 1.35f * t;
+                }
+                gamma = 1.0f;
+            } else if (mMode == MODE_SCALE) {
+                float s = 0.2f + 0.8f * level;
+                scaleX = s;
+                scaleY = s;
+                opacity = level;
+                gamma = 1.0f;
+            } else {
+                double one_minus_level = 1 - level;
+                double cos = Math.cos(Math.PI * one_minus_level);
+                double sign = cos < 0 ? -1 : 1;
+                opacity = (float) -Math.pow(one_minus_level, 2) + 1;
+                gamma = (float) ((0.5d * sign * Math.pow(cos, 2) + 0.5d) * 0.9d + 0.1d);
+                gamma = 1.f / gamma;
+            }
+            drawFaded(opacity, gamma, scaleX, scaleY);
             if (checkGlErrors("drawFrame")) {
                 return false;
             }
@@ -483,7 +514,7 @@ final class ColorFade {
         return showSurface(1.0f);
     }
 
-    private void drawFaded(float opacity, float gamma) {
+    private void drawFaded(float opacity, float gamma, float scaleX, float scaleY) {
         if (DEBUG) {
             Slog.d(TAG, "drawFaded: opacity=" + opacity + ", gamma=" + gamma);
         }
@@ -493,6 +524,8 @@ final class ColorFade {
         // Set Uniforms
         GLES20.glUniformMatrix4fv(mProjMatrixLoc, 1, false, mProjMatrix, 0);
         GLES20.glUniformMatrix4fv(mTexMatrixLoc, 1, false, mTexMatrix, 0);
+        GLES20.glUniform2f(mCenterLoc, mDisplayWidth * 0.5f, mDisplayHeight * 0.5f);
+        GLES20.glUniform2f(mScaleLoc, scaleX, scaleY);
         GLES20.glUniform1f(mOpacityLoc, opacity);
         GLES20.glUniform1f(mGammaLoc, gamma);
 
