@@ -30,6 +30,7 @@ public final class CustomSystemTweaksController {
     private final Context mContext;
     private final Context mAttributedContext;
     private final Handler mHandler;
+    private String mSavedUsbConfig;
 
     private final Runnable mBtTimeoutTask = () -> {
         try {
@@ -116,9 +117,13 @@ public final class CustomSystemTweaksController {
         ContentResolver cr = mContext.getContentResolver();
         int userId = UserHandle.USER_CURRENT;
 
-        // 1. Bloquear datos USB al bloquear pantalla
+        // 1. Bloquear datos USB al bloquear pantalla (guardando la configuración previa)
         if (Settings.Secure.getIntForUser(cr, KEY_USB_LOCK, 0, userId) == 1) {
             try {
+                String current = SystemProperties.get("persist.sys.usb.config", "");
+                if (current != null && !current.isEmpty() && !"none".equals(current)) {
+                    mSavedUsbConfig = current;
+                }
                 SystemProperties.set("persist.sys.usb.config", "none");
             } catch (Throwable ignored) {
             }
@@ -142,7 +147,24 @@ public final class CustomSystemTweaksController {
         ContentResolver cr = mContext.getContentResolver();
         if (Settings.Secure.getIntForUser(cr, KEY_USB_LOCK, 0, UserHandle.USER_CURRENT) == 1) {
             try {
-                SystemProperties.set("persist.sys.usb.config", "mtp,adb");
+                boolean adbEnabled = Settings.Global.getInt(
+                        cr, Settings.Global.ADB_ENABLED, 0) == 1;
+                String target = mSavedUsbConfig;
+                if (target == null || target.isEmpty() || "none".equals(target)) {
+                    target = adbEnabled ? "mtp,adb" : "mtp";
+                } else if (!adbEnabled && target.contains("adb")) {
+                    // Never re-enable ADB if user has USB debugging disabled
+                    String[] parts = target.split(",");
+                    StringBuilder filtered = new StringBuilder();
+                    for (String part : parts) {
+                        if (!"adb".equals(part.trim()) && !part.trim().isEmpty()) {
+                            if (filtered.length() > 0) filtered.append(',');
+                            filtered.append(part.trim());
+                        }
+                    }
+                    target = filtered.length() > 0 ? filtered.toString() : "mtp";
+                }
+                SystemProperties.set("persist.sys.usb.config", target);
             } catch (Throwable ignored) {
             }
         }

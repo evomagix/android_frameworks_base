@@ -250,4 +250,19 @@
     <string name="omnijaws_service_error">Error al cargar datos del tiempo</string>
     <string name="omnijaws_service_unknown">Sin datos del tiempo</string>
     <string name="omnijaws_label_default">Tiempo</string>
+
+    <!-- Lockscreen capsules & glance stack -->
+    <string name="kg_capsule_wifi">Wi-Fi</string>
+    <string name="kg_capsule_mobile_data">Datos</string>
+    <string name="kg_capsule_off">Desact.</string>
+    <string name="kg_capsule_ringer_normal">Sonido</string>
+    <string name="kg_capsule_ringer_vibrate">Vibrar</string>
+    <string name="kg_capsule_ringer_silent">Silencio</string>
+    <string name="kg_glance_battery_charged">Cargada</string>
+    <string name="kg_glance_battery_charging">Cargando</string>
+    <string name="kg_glance_battery">Batería</string>
+    <string name="kg_glance_next_alarm">Próxima alarma</string>
+    <string name="kg_glance_alarm_now">ahora</string>
+    <string name="kg_glance_alarm_in_mins">en %1$d min</string>
+    <string name="kg_glance_alarm_in_hours_mins">en %1$dh %2$dm</string>
 </resources>

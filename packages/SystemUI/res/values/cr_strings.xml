@@ -262,4 +262,19 @@
     <string name="omnijaws_service_error">Error loading weather data</string>
     <string name="omnijaws_service_unknown">No weather data</string>
     <string name="omnijaws_label_default">Weather</string>
+
+    <!-- Lockscreen capsules & glance stack -->
+    <string name="kg_capsule_wifi">Wi-Fi</string>
+    <string name="kg_capsule_mobile_data">Data</string>
+    <string name="kg_capsule_off">Off</string>
+    <string name="kg_capsule_ringer_normal">Sound</string>
+    <string name="kg_capsule_ringer_vibrate">Vibrate</string>
+    <string name="kg_capsule_ringer_silent">Silent</string>
+    <string name="kg_glance_battery_charged">Charged</string>
+    <string name="kg_glance_battery_charging">Charging</string>
+    <string name="kg_glance_battery">Battery</string>
+    <string name="kg_glance_next_alarm">Next alarm</string>
+    <string name="kg_glance_alarm_now">now</string>
+    <string name="kg_glance_alarm_in_mins">in %1$dm</string>
+    <string name="kg_glance_alarm_in_hours_mins">in %1$dh %2$dm</string>
 </resources>

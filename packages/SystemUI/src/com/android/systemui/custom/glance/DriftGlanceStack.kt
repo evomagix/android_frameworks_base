@@ -51,11 +51,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.systemui.res.R
 import kotlinx.coroutines.delay
 
 private enum class GlanceCard { MEDIA, BATTERY, ALARM }
@@ -205,9 +207,9 @@ private fun BatteryCard(b: DriftGlanceRepository.Battery) {
             Text("${b.level}%", color = cs.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
                 when {
-                    b.full -> "Charged"
-                    b.plugged -> "Charging"
-                    else -> "Battery"
+                    b.full -> stringResource(R.string.kg_glance_battery_charged)
+                    b.plugged -> stringResource(R.string.kg_glance_battery_charging)
+                    else -> stringResource(R.string.kg_glance_battery)
                 },
                 color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1,
             )
@@ -235,9 +237,13 @@ private fun AlarmCard(time: Long, repo: DriftGlanceRepository, enabled: Boolean)
     val pattern = if (DateFormat.is24HourFormat(context)) "EEE HH:mm" else "EEE h:mm a"
     val mins = ((time - now) / 60_000L).coerceAtLeast(0L)
     val until = when {
-        mins < 1 -> "now"
-        mins < 60 -> "in ${mins}m"
-        else -> "in ${mins / 60}h ${mins % 60}m"
+        mins < 1 -> stringResource(R.string.kg_glance_alarm_now)
+        mins < 60 -> stringResource(R.string.kg_glance_alarm_in_mins, mins.toInt())
+        else -> stringResource(
+            R.string.kg_glance_alarm_in_hours_mins,
+            (mins / 60).toInt(),
+            (mins % 60).toInt(),
+        )
     }
     CardRow(cs.surfaceContainerHigh, if (enabled) ({ repo.openAlarms() }) else null) {
         Badge(Icons.Filled.Alarm, cs.primary.copy(alpha = 0.18f), cs.primary)
@@ -245,7 +251,7 @@ private fun AlarmCard(time: Long, repo: DriftGlanceRepository, enabled: Boolean)
         Column(Modifier.weight(1f)) {
             Text(DateFormat.format(pattern, time).toString(), color = cs.onSurface, fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text("Next alarm", color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
+            Text(stringResource(R.string.kg_glance_next_alarm), color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
         }
         Text(until, color = cs.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }

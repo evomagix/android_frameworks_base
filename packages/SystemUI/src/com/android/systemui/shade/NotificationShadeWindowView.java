@@ -103,9 +103,12 @@ public class NotificationShadeWindowView extends WindowRootView {
                     if (android.provider.Settings.Secure.getIntForUser(
                             ctx.getContentResolver(), "custom_edge_lighting", 1,
                             android.os.UserHandle.USER_CURRENT) == 1) {
-                        mEdgeAccentColor = android.provider.Settings.Secure.getIntForUser(
-                                ctx.getContentResolver(), "custom_monet_accent_color", 0xFF1B6EF3,
+                        int customAccent = android.provider.Settings.Secure.getIntForUser(
+                                ctx.getContentResolver(), "custom_monet_accent_color", 0,
                                 android.os.UserHandle.USER_CURRENT);
+                        mEdgeAccentColor = customAccent != 0
+                                ? customAccent
+                                : ctx.getColor(android.R.color.system_accent1_400);
                         mEdgePulseStartMs = android.os.SystemClock.uptimeMillis();
                         setWillNotDraw(false);
                         postInvalidateOnAnimation();

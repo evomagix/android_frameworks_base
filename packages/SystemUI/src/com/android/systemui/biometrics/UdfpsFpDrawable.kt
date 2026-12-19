@@ -17,26 +17,52 @@ package com.android.systemui.biometrics
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.os.SystemClock
+import android.os.UserHandle
+import android.provider.Settings
 
 /**
  * Draws udfps fingerprint if sensor isn't illuminating.
  */
 class UdfpsFpDrawable(context: Context) : UdfpsDrawable(context) {
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * context.resources.displayMetrics.density
+    }
+    private var cachedRingMode: Int = 0
+    private var lastRingCheckMs: Long = 0L
+
+    private fun getRingMode(): Int {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastRingCheckMs >= 2000L || lastRingCheckMs == 0L) {
+            lastRingCheckMs = now
+            cachedRingMode = runCatching {
+                Settings.Secure.getIntForUser(
+                    context.contentResolver,
+                    "custom_udfps_ring",
+                    0,
+                    UserHandle.USER_CURRENT,
+                )
+            }.getOrDefault(0)
+        }
+        return cachedRingMode
+    }
+
     override fun draw(canvas: Canvas) {
         if (isDisplayConfigured) {
             return
         }
-        val ringMode = android.provider.Settings.Secure.getIntForUser(
-            context.contentResolver, "custom_udfps_ring", 0, android.os.UserHandle.USER_CURRENT
-        )
+        val ringMode = getRingMode()
         if (ringMode != 0) {
             val b = fingerprintDrawable.bounds
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                style = android.graphics.Paint.Style.STROKE
-                strokeWidth = 6f
-                color = if (ringMode == 2) 0xFF00E5FF.toInt() else 0xFFFFFFFF.toInt()
+            ringPaint.color = if (ringMode == 2) {
+                context.getColor(android.R.color.system_accent1_300)
+            } else {
+                0xFFFFFFFF.toInt()
             }
-            canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), b.width() * 0.52f, paint)
+            ringPaint.alpha = alpha
+            canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), b.width() * 0.52f, ringPaint)
         }
         fingerprintDrawable.draw(canvas)
     }

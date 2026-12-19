@@ -19,6 +19,8 @@ package com.android.systemui.keyguard.ui.view
 import android.companion.virtualdevice.flags.Flags
 import android.content.Context
 import android.database.ContentObserver
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.DrawableWrapper
 import android.os.Handler
@@ -72,11 +74,20 @@ constructor(
     private var animatedIconDrawable: AnimatedStateListDrawable = AnimatedStateListDrawable()
 
     // CustomOS: swappable fingerprint icon (Settings.System custom_fp_icon)
+    // and optional lockscreen UDFPS glow ring (Settings.Secure custom_udfps_ring)
     private val fpDrawable: DrawableWrapper =
         object : DrawableWrapper(context.getDrawable(R.drawable.ic_fingerprint)!!) {}
+    private var udfpsRingMode: Int = 0
+    private val udfpsRingPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * context.resources.displayMetrics.density
+    }
     private val fpObserver =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) = applyFingerprintStyle()
+            override fun onChange(selfChange: Boolean) {
+                applyFingerprintStyle()
+                applyUdfpsRingStyle()
+            }
         }
 
     init {
@@ -287,13 +298,52 @@ constructor(
             context.contentResolver.registerContentObserver(
                 Settings.System.getUriFor(FP_STYLE_KEY), false, fpObserver, UserHandle.USER_ALL
             )
+            context.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(UDFPS_RING_KEY), false, fpObserver, UserHandle.USER_ALL
+            )
         }
         applyFingerprintStyle()
+        applyUdfpsRingStyle()
     }
 
     override fun onDetachedFromWindow() {
         runCatching { context.contentResolver.unregisterContentObserver(fpObserver) }
         super.onDetachedFromWindow()
+    }
+
+    private fun applyUdfpsRingStyle() {
+        udfpsRingMode = runCatching {
+            Settings.Secure.getIntForUser(
+                context.contentResolver, UDFPS_RING_KEY, 0, UserHandle.USER_CURRENT
+            )
+        }.getOrDefault(0)
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (udfpsRingMode != 0 && iconView.visibility == View.VISIBLE && iconView.alpha > 0.05f) {
+            val state = iconView.drawableState
+            var isFp = false
+            var isAod = false
+            for (s in state) {
+                if (s == android.R.attr.state_middle) isFp = true
+                if (s == android.R.attr.state_single) isAod = true
+            }
+            if (isFp && !isAod && width > 0 && height > 0) {
+                val baseColor = if (udfpsRingMode == 2) {
+                    context.getColor(android.R.color.system_accent1_300)
+                } else {
+                    0xFFFFFFFF.toInt()
+                }
+                udfpsRingPaint.color = baseColor
+                udfpsRingPaint.alpha = (230 * iconView.alpha).toInt().coerceIn(0, 255)
+                val radius = (minOf(width, height) * 0.5f) - (udfpsRingPaint.strokeWidth * 0.5f)
+                if (radius > 0f) {
+                    canvas.drawCircle(width * 0.5f, height * 0.5f, radius, udfpsRingPaint)
+                }
+            }
+        }
     }
 
     /** CustomOS: pick the fingerprint icon style; 0 keeps the stock icon. */
@@ -349,3 +399,6 @@ constructor(
 
 /** CustomOS: Settings.System key for the lock screen fingerprint icon style. */
 private const val FP_STYLE_KEY = "custom_fp_icon"
+
+/** CustomOS: Settings.Secure key for the lock screen UDFPS ring style (0=off, 1=white, 2=Monet). */
+private const val UDFPS_RING_KEY = "custom_udfps_ring"
