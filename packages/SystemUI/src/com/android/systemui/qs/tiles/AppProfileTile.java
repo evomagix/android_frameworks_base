@@ -70,7 +70,7 @@ public class AppProfileTile extends QSTileImpl<BooleanState> {
 
     private String getTopPackage() {
         try {
-            List<?> tasks = ActivityTaskManager.getService().getTasks(1);
+            List<?> tasks = ActivityTaskManager.getService().getTasks(1, false, false, android.view.Display.DEFAULT_DISPLAY);
             if (tasks != null && !tasks.isEmpty()) {
                 android.app.ActivityManager.RunningTaskInfo info =
                         (android.app.ActivityManager.RunningTaskInfo) tasks.get(0);

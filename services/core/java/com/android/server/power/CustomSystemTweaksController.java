@@ -2,7 +2,7 @@ package com.android.server.power;
 
 import android.app.KeyguardManager;
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothManager;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -28,16 +28,21 @@ public final class CustomSystemTweaksController {
     public static final String KEY_LOCK_POWER_MENU = "custom_lockscreen_block_power";
 
     private final Context mContext;
+    private final Context mAttributedContext;
     private final Handler mHandler;
 
     private final Runnable mBtTimeoutTask = () -> {
-        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-        if (adapter != null && adapter.isEnabled()) {
-            int state = adapter.getConnectionState();
-            if (state == BluetoothAdapter.STATE_DISCONNECTED) {
-                Slog.i(TAG, "Auto-disabling idle Bluetooth");
-                adapter.disable();
+        try {
+            BluetoothAdapter adapter = getBluetoothAdapter();
+            if (adapter != null && adapter.isEnabled()) {
+                int state = adapter.getConnectionState();
+                if (state == BluetoothAdapter.STATE_DISCONNECTED) {
+                    Slog.i(TAG, "Auto-disabling idle Bluetooth");
+                    adapter.disable();
+                }
             }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Bluetooth auto-disable failed", t);
         }
     };
 
@@ -45,6 +50,7 @@ public final class CustomSystemTweaksController {
 
     public CustomSystemTweaksController(Context context) {
         mContext = context;
+        mAttributedContext = context.createAttributionContext(TAG);
         mHandler = new Handler(Looper.getMainLooper());
         mHotspotTimeoutTask = () -> {
             try {
@@ -57,6 +63,11 @@ public final class CustomSystemTweaksController {
                 Slog.w(TAG, "Hotspot stop failed", t);
             }
         };
+    }
+
+    private BluetoothAdapter getBluetoothAdapter() {
+        BluetoothManager bm = mAttributedContext.getSystemService(BluetoothManager.class);
+        return bm != null ? bm.getAdapter() : null;
     }
 
     public void systemReady() {
@@ -143,7 +154,7 @@ public final class CustomSystemTweaksController {
                 mContext.getContentResolver(), KEY_BT_TIMEOUT, 0, UserHandle.USER_CURRENT);
         if (mins <= 0) return;
 
-        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        BluetoothAdapter adapter = getBluetoothAdapter();
         if (adapter != null && adapter.isEnabled()
                 && adapter.getConnectionState() == BluetoothAdapter.STATE_DISCONNECTED) {
             mHandler.postDelayed(mBtTimeoutTask, mins * 60_000L);
