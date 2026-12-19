@@ -422,12 +422,32 @@ public class KeyguardIndicationController {
         );
     }
 
+    private boolean mShowAdvancedChargingInfo = true;
+    private int mChargingCurrentMa;
+    private int mChargingVoltageMv;
+    private int mBatteryTempTenths;
+
     /** Call this after construction to finish setting up the instance. */
     public void init() {
         if (mInited) {
             return;
         }
         mInited = true;
+
+        updateAdvancedChargingInfoSetting();
+        try {
+            mContext.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_lockscreen_charging_info"),
+                    false,
+                    new android.database.ContentObserver(mHandler) {
+                        @Override
+                        public void onChange(boolean selfChange) {
+                            updateAdvancedChargingInfoSetting();
+                            updateDeviceEntryIndication(false);
+                        }
+                    },
+                    UserHandle.USER_ALL);
+        } catch (Exception ignored) { }
 
         mDockManager.addAlignmentStateListener(
                 alignState -> mExecutor.execute(() -> handleAlignStateChanged(alignState)));
@@ -1341,14 +1361,84 @@ public class KeyguardIndicationController {
                     : R.string.keyguard_plugged_in;
         }
 
+        String base;
         if (hasChargingTime) {
             String chargingTimeFormatted = Formatter.formatShortElapsedTimeRoundingUpToMinutes(
                     mContext, mChargingTimeRemaining);
-            return mContext.getResources().getString(chargingId, chargingTimeFormatted,
+            base = mContext.getResources().getString(chargingId, chargingTimeFormatted,
                     percentage);
         } else {
-            return mContext.getResources().getString(chargingId, percentage);
+            base = mContext.getResources().getString(chargingId, percentage);
         }
+
+        if (mShowAdvancedChargingInfo && mPowerPluggedIn && !mPowerCharged) {
+            String telemetry = buildChargingTelemetrySuffix();
+            if (!telemetry.isEmpty()) {
+                return base + "\n" + telemetry;
+            }
+        }
+        return base;
+    }
+
+    private void updateAdvancedChargingInfoSetting() {
+        try {
+            mShowAdvancedChargingInfo = android.provider.Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(),
+                    "custom_lockscreen_charging_info",
+                    1,
+                    UserHandle.USER_CURRENT) == 1;
+        } catch (Exception ignored) {
+            mShowAdvancedChargingInfo = true;
+        }
+    }
+
+    private void refreshChargingTelemetry() {
+        if (!mPowerPluggedIn) {
+            mChargingCurrentMa = 0;
+            mChargingVoltageMv = 0;
+            mBatteryTempTenths = 0;
+            return;
+        }
+        try {
+            BatteryManager bm = mContext.getSystemService(BatteryManager.class);
+            if (bm != null) {
+                int raw = Math.abs(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW));
+                if (raw > 0 && raw < 20_000_000) {
+                    mChargingCurrentMa = raw > 10_000 ? (raw / 1000) : raw;
+                } else {
+                    mChargingCurrentMa = 0;
+                }
+            }
+            android.content.Intent sticky = mContext.registerReceiver(
+                    null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (sticky != null) {
+                mChargingVoltageMv = sticky.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
+                mBatteryTempTenths = sticky.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private String buildChargingTelemetrySuffix() {
+        StringBuilder sb = new StringBuilder();
+        double watts = 0.0;
+        if (mChargingCurrentMa > 0 && mChargingVoltageMv > 0) {
+            watts = (mChargingCurrentMa * (double) mChargingVoltageMv) / 1_000_000.0;
+        } else if (mChargingWattage > 0) {
+            watts = mChargingWattage / 1_000_000.0;
+        }
+        if (watts >= 0.5 && watts < 150.0) {
+            sb.append(String.format(java.util.Locale.getDefault(), "%.1f W", watts));
+        }
+        if (mChargingCurrentMa >= 50 && mChargingCurrentMa < 15_000) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(mChargingCurrentMa).append(" mA");
+        }
+        if (mBatteryTempTenths > 0 && mBatteryTempTenths < 900) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(String.format(java.util.Locale.getDefault(), "%.1f °C",
+                    mBatteryTempTenths / 10.0));
+        }
+        return sb.toString();
     }
 
     public void setStatusBarKeyguardViewManager(
@@ -1502,6 +1592,7 @@ public class KeyguardIndicationController {
             // when the battery is overheated, device doesn't charge so only guard on pluggedIn:
             mEnableBatteryDefender = mBatteryDefender && status.isPluggedIn();
             mIncompatibleCharger = status.incompatibleCharger.orElse(false);
+            refreshChargingTelemetry();
             try {
                 mChargingTimeRemaining = mPowerPluggedIn
                         ? mBatteryInfo.computeChargeTimeRemaining() : -1;

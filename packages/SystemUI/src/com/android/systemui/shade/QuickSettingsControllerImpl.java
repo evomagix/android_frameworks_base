@@ -300,6 +300,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     private long mNotificationBoundsAnimationDuration;
 
     private int mOneFingerQuickSettingsIntercept;
+    private volatile boolean mBlockQsOnLockscreen;
     private final ContentObserver mOneFingerQuickSettingsInterceptObserver;
 
     private final Region mInterceptRegion = new Region();
@@ -428,10 +429,14 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         mOneFingerQuickSettingsInterceptObserver = new ContentObserver(null) {
             @Override
             public void onChange(boolean selfChange) {
+                int userId = selectedUserInteractor.getSelectedUserId();
                 mOneFingerQuickSettingsIntercept = LineageSettings.System.getIntForUser(
                         mPanelView.getContext().getContentResolver(),
                         LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN, 0,
-                        selectedUserInteractor.getSelectedUserId());
+                        userId);
+                mBlockQsOnLockscreen = android.provider.Settings.Secure.getIntForUser(
+                        mPanelView.getContext().getContentResolver(),
+                        "custom_lockscreen_block_qs", 0, userId) == 1;
             }
         };
 
@@ -557,6 +562,11 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     }
 
     boolean isExpansionEnabled() {
+        if (mBlockQsOnLockscreen && mBarState == KEYGUARD
+                && mKeyguardStateController.isMethodSecure()
+                && !mKeyguardStateController.canDismissLockScreen()) {
+            return false;
+        }
         return mExpansionEnabledPolicy && mExpansionEnabledAmbient
             && !isRemoteInputActiveWithKeyboardUp();
     }
@@ -2332,6 +2342,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
             mPanelView.getContext().getContentResolver().registerContentObserver(
                     LineageSettings.System.getUriFor(
                             LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN),
+                    false, mOneFingerQuickSettingsInterceptObserver,
+                    UserHandle.USER_ALL);
+            mPanelView.getContext().getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_lockscreen_block_qs"),
                     false, mOneFingerQuickSettingsInterceptObserver,
                     UserHandle.USER_ALL);
             mOneFingerQuickSettingsInterceptObserver.onChange(true);
