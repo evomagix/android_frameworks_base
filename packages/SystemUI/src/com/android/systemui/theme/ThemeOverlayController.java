@@ -568,7 +568,8 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                 "custom_monet_accent_color",
                 "custom_monet_chroma_factor",
                 "custom_monet_luminance_factor",
-                "custom_monet_tint_background"
+                "custom_monet_tint_background",
+                "custom_monet_amoled_black"
         }) {
             mSecureSettings.registerContentObserverForUserSync(
                     Settings.Secure.getUriFor(monetKey),
@@ -765,21 +766,16 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         assignColorsToOverlay(mDynamicOverlay, DynamicColors.getCustomColorsMapped());
     }
 
-    private int transformMonetColor(int argb, String tokenName) {
-        final int userId = mUserTracker.getUserId();
-        final float chromaFactor = mSecureSettings.getIntForUser(
-                "custom_monet_chroma_factor", 100, userId) / 100.0f;
-        final float luminanceFactor = mSecureSettings.getIntForUser(
-                "custom_monet_luminance_factor", 100, userId) / 100.0f;
-        final boolean tintBackground = mSecureSettings.getIntForUser(
-                "custom_monet_tint_background", 1, userId) == 1;
-
+    private int transformMonetColor(int argb, String tokenName, float chromaFactor,
+            float luminanceFactor, boolean tintBackground, boolean amoledBlack) {
         boolean isNeutralToken = tokenName.startsWith("neutral")
                 || tokenName.contains("surface")
                 || tokenName.contains("background")
                 || tokenName.contains("outline");
 
-        if (chromaFactor == 1.0f && luminanceFactor == 1.0f && (tintBackground || !isNeutralToken)) {
+        if (chromaFactor == 1.0f && luminanceFactor == 1.0f
+                && (tintBackground || !isNeutralToken)
+                && (!amoledBlack || !isNeutralToken)) {
             return argb;
         }
 
@@ -789,18 +785,34 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
             newChroma = 0.0;
         }
         double newTone = Math.max(0.0, Math.min(100.0, hct.getTone() * luminanceFactor));
+        if (amoledBlack && isNeutralToken && hct.getTone() <= 8.0) {
+            newTone = 0.0;
+            newChroma = 0.0;
+        }
         return Hct.from(hct.getHue(), newChroma, newTone).toInt();
     }
 
     private void assignColorsToOverlay(FabricatedOverlay overlay,
             List<Pair<String, DynamicColor>> colors) {
+        final int userId = mUserTracker.getUserId();
+        final float chromaFactor = mSecureSettings.getIntForUser(
+                "custom_monet_chroma_factor", 100, userId) / 100.0f;
+        final float luminanceFactor = mSecureSettings.getIntForUser(
+                "custom_monet_luminance_factor", 100, userId) / 100.0f;
+        final boolean tintBackground = mSecureSettings.getIntForUser(
+                "custom_monet_tint_background", 1, userId) == 1;
+        final boolean amoledBlack = mSecureSettings.getIntForUser(
+                "custom_monet_amoled_black", 0, userId) == 1;
+
         colors.forEach(p -> {
             String prefix = "android:color/system_" + p.first;
 
             int lightArgb = transformMonetColor(
-                    p.second.getArgb(mLightColorScheme.getMaterialScheme()), p.first);
+                    p.second.getArgb(mLightColorScheme.getMaterialScheme()), p.first,
+                    chromaFactor, luminanceFactor, tintBackground, amoledBlack);
             int darkArgb = transformMonetColor(
-                    p.second.getArgb(mDarkColorScheme.getMaterialScheme()), p.first);
+                    p.second.getArgb(mDarkColorScheme.getMaterialScheme()), p.first,
+                    chromaFactor, luminanceFactor, tintBackground, amoledBlack);
 
             overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
                     lightArgb, null);
