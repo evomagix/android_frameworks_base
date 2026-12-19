@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dv_tall_name">Custom Alto</string>
+    <string name="dv_tall_desc">Números altos apilados</string>
+    <string name="dv_glass_name">Custom Cristal</string>
+    <string name="dv_glass_desc">Hora y fecha sobre tarjeta translúcida</string>
+    <string name="dv_flow_name">Custom Fluido</string>
+    <string name="dv_flow_desc">Reloj ancho con onda de acento</string>
+    <string name="dv_analog_name">Analógico Minimal</string>
+    <string name="dv_analog_desc">Esfera minimalista con manecillas Monet</string>
+    <string name="dv_neon_name">Contorno Neón</string>
+    <string name="dv_neon_desc">Números huecos apilados con brillo suave Monet</string>
+    <string name="dv_editorial_name">Editorial Serif</string>
+    <string name="dv_editorial_desc">Tipografía serif elegante estilo revista</string>
+    <string name="dv_pill_name">Cápsulas Expressive</string>
+    <string name="dv_pill_desc">Horas y minutos en dos cápsulas redondeadas</string>
+    <string name="dv_split_name">Dividido Moderno</string>
+    <string name="dv_split_desc">Dígitos apilados con barra vertical de acento</string>
+    <string name="dv_mono_name">Técnico Mono</string>
+    <string name="dv_mono_desc">Tipografía monoespaciada geométrica</string>
+
+    <string name="ax_weight">Grosor</string>
+    <string name="ax_weight_desc">Cuánto grosor tienen los números</string>
+    <string name="ax_width">Anchura</string>
+    <string name="ax_width_desc">Números estrechos o anchos</string>
+    <string name="ax_height">Altura</string>
+    <string name="ax_height_desc">Estira verticalmente los números</string>
+    <string name="ax_slant">Inclinación</string>
+    <string name="ax_slant_desc">Inclina los números hacia delante</string>
+    <string name="ax_twotone">Dos tonos</string>
+    <string name="ax_twotone_desc">Horas con tu color de acento</string>
+    <string name="ax_outline">Contorno</string>
+    <string name="ax_outline_desc">Números huecos con trazo</string>
+    <string name="ax_stack">Apilado</string>
+    <string name="ax_stack_desc">Horas encima de minutos</string>
+    <string name="ax_glass">Tarjeta cristal</string>
+    <string name="ax_glass_desc">Fondo translúcido detrás del reloj</string>
+    <string name="ax_align">Alineación</string>
+    <string name="ax_align_desc">Izquierda, centro o derecha</string>
+    <string name="ax_date">Fecha</string>
+    <string name="ax_date_desc">Muestra la fecha debajo de la hora</string>
+    <string name="ax_line">Onda de acento</string>
+    <string name="ax_line_desc">Línea de acento debajo de la hora</string>
+</resources>

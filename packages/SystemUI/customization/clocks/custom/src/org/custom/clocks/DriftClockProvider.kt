@@ -29,12 +29,92 @@ object DriftClocks {
     const val TALL = "CUSTOM_TALL"
     const val GLASS = "CUSTOM_GLASS"
     const val FLOW = "CUSTOM_FLOW"
-    val ALL = listOf(TALL, GLASS, FLOW)
+    const val ANALOG = "CUSTOM_ANALOG"
+    const val NEON = "CUSTOM_NEON"
+    const val EDITORIAL = "CUSTOM_EDITORIAL"
+    const val PILL = "CUSTOM_PILL"
+    const val SPLIT = "CUSTOM_SPLIT"
+    const val MONO = "CUSTOM_MONO"
+
+    val ALL = listOf(TALL, GLASS, FLOW, ANALOG, NEON, EDITORIAL, PILL, SPLIT, MONO)
 
     fun defaults(id: String): DriftStyle = when (id) {
-        TALL -> DriftStyle(weight = 650f, width = 40f, height = 130f, stacked = true, twoTone = true)
-        GLASS -> DriftStyle(weight = 800f, width = 100f, height = 100f, glass = true, date = true, align = 1f)
-        else -> DriftStyle(weight = 900f, width = 120f, height = 100f, line = true, date = true)
+        TALL -> DriftStyle(
+            mode = DriftMode.DIGITAL,
+            weight = 650f,
+            width = 40f,
+            height = 130f,
+            stacked = true,
+            twoTone = true,
+        )
+        GLASS -> DriftStyle(
+            mode = DriftMode.DIGITAL,
+            weight = 800f,
+            width = 100f,
+            height = 100f,
+            glass = true,
+            date = true,
+            align = 1f,
+        )
+        ANALOG -> DriftStyle(
+            mode = DriftMode.ANALOG,
+            twoTone = true,
+            date = true,
+            align = 1f,
+        )
+        NEON -> DriftStyle(
+            mode = DriftMode.NEON,
+            weight = 700f,
+            width = 80f,
+            height = 115f,
+            stacked = true,
+            outline = true,
+            twoTone = true,
+            align = 1f,
+        )
+        EDITORIAL -> DriftStyle(
+            mode = DriftMode.EDITORIAL,
+            weight = 400f,
+            width = 100f,
+            height = 115f,
+            twoTone = true,
+            date = true,
+            align = 1f,
+        )
+        PILL -> DriftStyle(
+            mode = DriftMode.PILL,
+            weight = 800f,
+            width = 95f,
+            height = 100f,
+            date = true,
+            align = 1f,
+        )
+        SPLIT -> DriftStyle(
+            mode = DriftMode.SPLIT,
+            weight = 850f,
+            width = 85f,
+            height = 110f,
+            stacked = true,
+            twoTone = true,
+            date = true,
+            align = 0f,
+        )
+        MONO -> DriftStyle(
+            mode = DriftMode.MONO,
+            weight = 700f,
+            width = 95f,
+            height = 105f,
+            date = true,
+            align = 1f,
+        )
+        else -> DriftStyle(
+            mode = DriftMode.DIGITAL,
+            weight = 900f,
+            width = 120f,
+            height = 100f,
+            line = true,
+            date = true,
+        )
     }
 
     fun styleFor(id: String, axes: ClockAxisStyle): DriftStyle {
@@ -42,6 +122,7 @@ object DriftClocks {
         fun f(k: String, def: Float) = axes[k] ?: def
         fun b(k: String, def: Boolean) = (axes[k] ?: if (def) 1f else 0f) >= 0.5f
         return DriftStyle(
+            mode = d.mode,
             weight = f("wght", d.weight),
             width = f("wdth", d.width),
             height = f("tall", d.height),
@@ -60,6 +141,12 @@ object DriftClocks {
         val d = defaults(id)
         fun s(r: Int) = ctx.getString(r)
         fun bool(v: Boolean) = if (v) 1f else 0f
+        if (d.mode == DriftMode.ANALOG) {
+            return listOf(
+                ClockFontAxis("twotone", AxisType.Boolean, 1f, 0f, bool(d.twoTone), s(R.string.ax_twotone), s(R.string.ax_twotone_desc)),
+                ClockFontAxis("date", AxisType.Boolean, 1f, 0f, bool(d.date), s(R.string.ax_date), s(R.string.ax_date_desc)),
+            )
+        }
         return listOf(
             ClockFontAxis("wght", AxisType.Float, 1000f, 100f, d.weight, s(R.string.ax_weight), s(R.string.ax_weight_desc)),
             ClockFontAxis("wdth", AxisType.Float, 151f, 25f, d.width, s(R.string.ax_width), s(R.string.ax_width_desc)),
@@ -78,12 +165,24 @@ object DriftClocks {
     fun name(ctx: Context, id: String) = ctx.getString(when (id) {
         TALL -> R.string.dv_tall_name
         GLASS -> R.string.dv_glass_name
+        ANALOG -> R.string.dv_analog_name
+        NEON -> R.string.dv_neon_name
+        EDITORIAL -> R.string.dv_editorial_name
+        PILL -> R.string.dv_pill_name
+        SPLIT -> R.string.dv_split_name
+        MONO -> R.string.dv_mono_name
         else -> R.string.dv_flow_name
     })
 
     fun desc(ctx: Context, id: String) = ctx.getString(when (id) {
         TALL -> R.string.dv_tall_desc
         GLASS -> R.string.dv_glass_desc
+        ANALOG -> R.string.dv_analog_desc
+        NEON -> R.string.dv_neon_desc
+        EDITORIAL -> R.string.dv_editorial_desc
+        PILL -> R.string.dv_pill_desc
+        SPLIT -> R.string.dv_split_desc
+        MONO -> R.string.dv_mono_desc
         else -> R.string.dv_flow_desc
     })
 }

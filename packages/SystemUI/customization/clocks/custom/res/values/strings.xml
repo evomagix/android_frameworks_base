@@ -5,7 +5,19 @@
     <string name="dv_glass_name">Custom Glass</string>
     <string name="dv_glass_desc">Time and date on a glass card</string>
     <string name="dv_flow_name">Custom Flow</string>
-    <string name="dv_flow_desc">Wide clock with a drift line</string>
+    <string name="dv_flow_desc">Wide clock with an accent wave</string>
+    <string name="dv_analog_name">Custom Analog</string>
+    <string name="dv_analog_desc">Minimalist analog dial with Monet hands</string>
+    <string name="dv_neon_name">Custom Neon</string>
+    <string name="dv_neon_desc">Stacked hollow outline numbers with soft Monet glow</string>
+    <string name="dv_editorial_name">Custom Editorial</string>
+    <string name="dv_editorial_desc">Refined serif magazine typography</string>
+    <string name="dv_pill_name">Custom Pill</string>
+    <string name="dv_pill_desc">Expressive dual capsules for hours and minutes</string>
+    <string name="dv_split_name">Custom Split</string>
+    <string name="dv_split_desc">Stacked bold digits with a vertical accent bar</string>
+    <string name="dv_mono_name">Custom Mono</string>
+    <string name="dv_mono_desc">Clean geometric monospace digits</string>
 
     <string name="ax_weight">Weight</string>
     <string name="ax_weight_desc">How bold the numbers are</string>
@@ -27,6 +39,6 @@
     <string name="ax_align_desc">Left, center or right</string>
     <string name="ax_date">Date</string>
     <string name="ax_date_desc">Show the date under the time</string>
-    <string name="ax_line">Drift line</string>
+    <string name="ax_line">Accent wave</string>
     <string name="ax_line_desc">Accent line under the time</string>
 </resources>
