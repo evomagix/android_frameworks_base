@@ -268,6 +268,11 @@ public class DozeTriggers implements DozeMachine.Part {
         }
         requestPulse(DozeLog.PULSE_REASON_NOTIFICATION, false /* performedProxCheck */,
                 onPulseSuppressedListener);
+        try {
+            android.content.Intent edgeIntent = new android.content.Intent("org.custom.action.EDGE_LIGHTING_PULSE")
+                    .setPackage(mContext.getPackageName());
+            mContext.sendBroadcastAsUser(edgeIntent, android.os.UserHandle.SYSTEM);
+        } catch (Exception ignored) { }
         mDozeLog.traceNotificationPulse();
     }
 

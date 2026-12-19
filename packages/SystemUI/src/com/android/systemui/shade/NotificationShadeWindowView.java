@@ -80,14 +80,43 @@ public class NotificationShadeWindowView extends WindowRootView {
 
     private boolean mAnimatingContentLaunch = false;
 
+    private android.content.BroadcastReceiver mEdgePulseReceiver;
+    private long mEdgePulseStartMs = 0L;
+    private int mEdgeAccentColor = 0xFF1B6EF3;
+    private final android.graphics.Paint mEdgePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
     public NotificationShadeWindowView(Context context, AttributeSet attrs) {
         super(context, attrs);
         setMotionEventSplittingEnabled(false);
+        float density = context.getResources().getDisplayMetrics().density;
+        mEdgePaint.setStyle(Paint.Style.STROKE);
+        mEdgePaint.setStrokeWidth(6.0f * density);
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (mEdgePulseReceiver == null) {
+            mEdgePulseReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, android.content.Intent intent) {
+                    if (android.provider.Settings.Secure.getIntForUser(
+                            ctx.getContentResolver(), "custom_edge_lighting", 1,
+                            android.os.UserHandle.USER_CURRENT) == 1) {
+                        mEdgeAccentColor = android.provider.Settings.Secure.getIntForUser(
+                                ctx.getContentResolver(), "custom_monet_accent_color", 0xFF1B6EF3,
+                                android.os.UserHandle.USER_CURRENT);
+                        mEdgePulseStartMs = android.os.SystemClock.uptimeMillis();
+                        setWillNotDraw(false);
+                        postInvalidateOnAnimation();
+                    }
+                }
+            };
+            getContext().registerReceiver(
+                    mEdgePulseReceiver,
+                    new android.content.IntentFilter("org.custom.action.EDGE_LIGHTING_PULSE"),
+                    Context.RECEIVER_NOT_EXPORTED);
+        }
         setWillNotDraw(!DEBUG);
         if (enableViewCaptureTracing()) {
             mViewCaptureCloseable = ViewCaptureFactory.getInstance(getContext())
@@ -98,6 +127,16 @@ public class NotificationShadeWindowView extends WindowRootView {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (mEdgePulseReceiver != null) {
+            try {
+                getContext().unregisterReceiver(mEdgePulseReceiver);
+            } catch (IllegalArgumentException ignored) { }
+            mEdgePulseReceiver = null;
+        }
+        if (mEdgePulseStartMs > 0L) {
+            mEdgePulseStartMs = 0L;
+            setWillNotDraw(!DEBUG);
+        }
         if (mViewCaptureCloseable != null) {
             mViewCaptureCloseable.close();
         }
@@ -183,6 +222,39 @@ public class NotificationShadeWindowView extends WindowRootView {
 
     public void setConfigurationForwarder(ConfigurationForwarder configurationForwarder) {
         mConfigurationForwarder = configurationForwarder;
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (mEdgePulseStartMs > 0L) {
+            long elapsed = android.os.SystemClock.uptimeMillis() - mEdgePulseStartMs;
+            if (elapsed < 1600L) {
+                float phase = (elapsed % 800L) / 800f;
+                int alpha = (int) ((1.0f - (elapsed / 1600f))
+                        * (0.5f + 0.5f * Math.sin(phase * Math.PI * 2.0)) * 230f);
+                mEdgePaint.setColor((Math.max(0, Math.min(255, alpha)) << 24)
+                        | (mEdgeAccentColor & 0x00FFFFFF));
+                float halfStroke = mEdgePaint.getStrokeWidth() * 0.5f;
+                float cornerRadius = 32f * getResources().getDisplayMetrics().density;
+                android.view.WindowInsets insets = getRootWindowInsets();
+                if (insets != null) {
+                    android.view.RoundedCorner topLeft = insets.getRoundedCorner(
+                            android.view.RoundedCorner.POSITION_TOP_LEFT);
+                    if (topLeft != null && topLeft.getRadius() > 0) {
+                        cornerRadius = Math.max(0f, topLeft.getRadius() - halfStroke);
+                    }
+                }
+                canvas.drawRoundRect(
+                        halfStroke, halfStroke,
+                        getWidth() - halfStroke, getHeight() - halfStroke,
+                        cornerRadius, cornerRadius, mEdgePaint);
+                postInvalidateOnAnimation();
+            } else {
+                mEdgePulseStartMs = 0L;
+                setWillNotDraw(!DEBUG);
+            }
+        }
     }
 
     @Override
