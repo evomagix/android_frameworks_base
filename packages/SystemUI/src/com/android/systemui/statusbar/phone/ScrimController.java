@@ -292,6 +292,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     private boolean mScreenOn;
     private boolean mTransparentScrimBackground;
     private float mCustomQsPanelOpacity = 1.0f;
+    private boolean mCustomAmoledBlack = false;
 
     // Scrim blanking callbacks
     private Runnable mPendingFrameCallback;
@@ -469,22 +470,52 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
         }
     }
 
+    private boolean readCustomAmoledBlack() {
+        try {
+            return Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(),
+                    "custom_amoled_black",
+                    0,
+                    UserHandle.USER_CURRENT) == 1
+                    || Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(),
+                    "custom_monet_amoled_black",
+                    0,
+                    UserHandle.USER_CURRENT) == 1;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void initCustomQsPanelOpacityObserver() {
         mCustomQsPanelOpacity = readCustomQsPanelOpacity();
+        mCustomAmoledBlack = readCustomAmoledBlack();
         try {
+            ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    mCustomQsPanelOpacity = readCustomQsPanelOpacity();
+                    mCustomAmoledBlack = readCustomAmoledBlack();
+                    scheduleUpdate();
+                }
+            };
             mContext.getContentResolver().registerContentObserver(
                     Settings.Secure.getUriFor("custom_qs_panel_opacity"),
                     false,
-                    new ContentObserver(new Handler(Looper.getMainLooper())) {
-                        @Override
-                        public void onChange(boolean selfChange) {
-                            mCustomQsPanelOpacity = readCustomQsPanelOpacity();
-                            scheduleUpdate();
-                        }
-                    },
+                    observer,
+                    UserHandle.USER_ALL);
+            mContext.getContentResolver().registerContentObserver(
+                    Settings.Secure.getUriFor("custom_amoled_black"),
+                    false,
+                    observer,
+                    UserHandle.USER_ALL);
+            mContext.getContentResolver().registerContentObserver(
+                    Settings.Secure.getUriFor("custom_monet_amoled_black"),
+                    false,
+                    observer,
                     UserHandle.USER_ALL);
         } catch (Exception e) {
-            Log.w(TAG, "Failed to observe custom_qs_panel_opacity", e);
+            Log.w(TAG, "Failed to observe custom scrim settings", e);
         }
     }
 
@@ -1462,9 +1493,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             TrackTracer.instantForGroup("scrim", getScrimName(scrimView) + "_tint",
                     Color.alpha(tint));
             debugLog("updating scrim " + getScrimName(scrimView) + " color: " + tint);
-            if (android.provider.Settings.Secure.getIntForUser(
-                    mContext.getContentResolver(), "custom_amoled_black", 0,
-                    android.os.UserHandle.USER_CURRENT) == 1
+            if (mCustomAmoledBlack
                     && (scrimView == mScrimBehind || scrimView == mNotificationsScrim)) {
                 tint = android.graphics.Color.BLACK;
             }

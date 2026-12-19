@@ -140,11 +140,13 @@ public class PhoneStatusBarView extends FrameLayout {
             // this we directly tell expanded dark theme to ignore this view hierarchy.
             getViewRootImpl().setForceInvertAllowed(false);
         }
+        registerBatteryBarObservers();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        unregisterBatteryBarObservers();
         mDisplayCutout = null;
     }
 
@@ -397,24 +399,104 @@ public class PhoneStatusBarView extends FrameLayout {
     }
 
     private final android.graphics.Paint mBatteryBarPaint = new android.graphics.Paint();
+    private boolean mBatteryBarEnabled = false;
+    private float mBatteryBarHeightPx = 0f;
+    private int mBatteryLevel = 100;
+    private android.database.ContentObserver mBatteryBarObserver;
+    private android.content.BroadcastReceiver mBatteryBarReceiver;
+
+    private void updateBatteryBarSettings() {
+        android.content.ContentResolver cr = getContext().getContentResolver();
+        mBatteryBarEnabled = android.provider.Settings.System.getIntForUser(
+                cr, "custom_battery_bar", 0, android.os.UserHandle.USER_CURRENT) == 1;
+        int thicknessDp = android.provider.Settings.System.getIntForUser(
+                cr, "custom_battery_bar_thickness", 2, android.os.UserHandle.USER_CURRENT);
+        mBatteryBarHeightPx = Math.max(1, thicknessDp) * getResources().getDisplayMetrics().density;
+        if (mBatteryBarEnabled) {
+            registerBatteryLevelReceiver();
+        } else {
+            unregisterBatteryLevelReceiver();
+        }
+        invalidate();
+    }
+
+    private void registerBatteryLevelReceiver() {
+        if (mBatteryBarReceiver != null) return;
+        mBatteryBarReceiver = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, android.content.Intent intent) {
+                int level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                int scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+                if (level >= 0 && scale > 0) {
+                    int pct = Math.max(0, Math.min(100, (level * 100) / scale));
+                    if (pct != mBatteryLevel) {
+                        mBatteryLevel = pct;
+                        invalidate();
+                    }
+                }
+            }
+        };
+        android.content.Intent sticky = getContext().registerReceiver(
+                mBatteryBarReceiver,
+                new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+        if (sticky != null) {
+            int level = sticky.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = sticky.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+            if (level >= 0 && scale > 0) {
+                mBatteryLevel = Math.max(0, Math.min(100, (level * 100) / scale));
+            }
+        }
+    }
+
+    private void unregisterBatteryLevelReceiver() {
+        if (mBatteryBarReceiver != null) {
+            try {
+                getContext().unregisterReceiver(mBatteryBarReceiver);
+            } catch (IllegalArgumentException ignored) { }
+            mBatteryBarReceiver = null;
+        }
+    }
+
+    private void registerBatteryBarObservers() {
+        if (mBatteryBarObserver != null) return;
+        android.content.ContentResolver cr = getContext().getContentResolver();
+        mBatteryBarObserver = new android.database.ContentObserver(
+                new android.os.Handler(android.os.Looper.getMainLooper())) {
+            @Override
+            public void onChange(boolean selfChange) {
+                updateBatteryBarSettings();
+            }
+        };
+        try {
+            cr.registerContentObserver(
+                    android.provider.Settings.System.getUriFor("custom_battery_bar"),
+                    false, mBatteryBarObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.System.getUriFor("custom_battery_bar_thickness"),
+                    false, mBatteryBarObserver, android.os.UserHandle.USER_ALL);
+        } catch (Exception ignored) { }
+        updateBatteryBarSettings();
+    }
+
+    private void unregisterBatteryBarObservers() {
+        unregisterBatteryLevelReceiver();
+        if (mBatteryBarObserver != null) {
+            try {
+                getContext().getContentResolver().unregisterContentObserver(mBatteryBarObserver);
+            } catch (Exception ignored) { }
+            mBatteryBarObserver = null;
+        }
+    }
 
     @Override
     protected void dispatchDraw(android.graphics.Canvas canvas) {
         super.dispatchDraw(canvas);
-        int enabled = android.provider.Settings.System.getIntForUser(
-                getContext().getContentResolver(), "custom_battery_bar", 0,
-                android.os.UserHandle.USER_CURRENT);
-        if (enabled == 1 && getWidth() > 0) {
-            android.os.BatteryManager bm = getContext().getSystemService(android.os.BatteryManager.class);
-            int level = bm != null ? bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) : 100;
-            level = Math.max(0, Math.min(100, level));
-            int thicknessDp = android.provider.Settings.System.getIntForUser(
-                    getContext().getContentResolver(), "custom_battery_bar_thickness", 2,
-                    android.os.UserHandle.USER_CURRENT);
-            float heightPx = thicknessDp * getResources().getDisplayMetrics().density;
-            int color = level <= 15 ? 0xFFFF3B30 : (level <= 30 ? 0xFFFFCC00 : 0xFF34C759);
+        if (mBatteryBarEnabled && getWidth() > 0) {
+            int color = mBatteryLevel <= 15 ? 0xFFFF3B30
+                    : (mBatteryLevel <= 30 ? 0xFFFFCC00 : 0xFF34C759);
             mBatteryBarPaint.setColor(color);
-            canvas.drawRect(0f, 0f, getWidth() * (level / 100f), heightPx, mBatteryBarPaint);
+            canvas.drawRect(0f, 0f, getWidth() * (mBatteryLevel / 100f),
+                    mBatteryBarHeightPx, mBatteryBarPaint);
         }
     }
 
