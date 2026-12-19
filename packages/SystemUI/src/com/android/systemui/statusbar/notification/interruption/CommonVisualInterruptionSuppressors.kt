@@ -21,6 +21,7 @@ import android.Manifest.permission.RECEIVE_EMERGENCY_BROADCAST
 import android.app.Notification
 import android.app.Notification.BubbleMetadata
 import android.app.Notification.CATEGORY_ALARM
+import android.app.Notification.CATEGORY_CALL
 import android.app.Notification.CATEGORY_CAR_EMERGENCY
 import android.app.Notification.CATEGORY_CAR_WARNING
 import android.app.Notification.CATEGORY_EVENT
@@ -34,12 +35,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.content.res.Configuration
 import android.database.ContentObserver
 import android.hardware.display.AmbientDisplayConfiguration
 import android.os.Bundle
 import android.os.Handler
 import android.os.PowerManager
 import android.os.SystemProperties
+import android.os.UserHandle
 import android.provider.Settings
 import android.provider.Settings.Global.HEADS_UP_NOTIFICATIONS_ENABLED
 import android.provider.Settings.Global.HEADS_UP_OFF
@@ -122,6 +125,94 @@ class PeekAxDynamicBarSuppressor(
     reason = "suppressed by AxDynamicBar"
 ) {
     override fun shouldSuppress(): Boolean = settings.isNotificationEventsActive()
+}
+
+class PeekCustomSmartSuppressor(
+    private val context: Context,
+    private val systemClock: SystemClock,
+    @Main private val mainHandler: Handler,
+) : VisualInterruptionFilter(
+    types = setOf(PEEK),
+    reason = "suppressed by CustomOS smart heads-up"
+) {
+    private val lastShownMsByPackage = HashMap<String, Long>()
+    @Volatile private var cooldownMs: Long = 0L
+    @Volatile private var blockInLandscape: Boolean = false
+
+    override fun start() {
+        val cr = context.contentResolver
+        val refresh = {
+            cooldownMs =
+                Settings.Secure.getIntForUser(
+                    cr,
+                    "custom_headsup_cooldown_sec",
+                    0,
+                    UserHandle.USER_CURRENT,
+                ).coerceIn(0, 300) * 1000L
+            blockInLandscape =
+                Settings.Secure.getIntForUser(
+                    cr,
+                    "custom_headsup_block_landscape",
+                    0,
+                    UserHandle.USER_CURRENT,
+                ) == 1
+        }
+        val observer =
+            object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean) {
+                    refresh()
+                }
+            }
+        cr.registerContentObserver(
+            Settings.Secure.getUriFor("custom_headsup_cooldown_sec"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        cr.registerContentObserver(
+            Settings.Secure.getUriFor("custom_headsup_block_landscape"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        refresh()
+    }
+
+    override fun shouldSuppress(entry: NotificationEntry): Boolean {
+        val notification = entry.sbn.notification
+        // Never suppress urgent/critical alerts (calls, alarms, emergencies, full-screen intents)
+        if (notification.fullScreenIntent != null) return false
+        val category = notification.category
+        if (
+            category == CATEGORY_CALL ||
+                category == CATEGORY_ALARM ||
+                category == CATEGORY_CAR_EMERGENCY ||
+                category == CATEGORY_CAR_WARNING
+        ) {
+            return false
+        }
+
+        if (
+            blockInLandscape &&
+                context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        ) {
+            return true
+        }
+
+        val cooldown = cooldownMs
+        if (cooldown > 0L) {
+            val pkg = entry.sbn.packageName ?: return false
+            val now = systemClock.elapsedRealtime()
+            synchronized(lastShownMsByPackage) {
+                val last = lastShownMsByPackage[pkg]
+                if (last != null && now - last < cooldown) {
+                    return true
+                }
+                lastShownMsByPackage[pkg] = now
+            }
+        }
+        return false
+    }
 }
 
 class PulseDisabledSuppressor(

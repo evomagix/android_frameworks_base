@@ -9,13 +9,20 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.ContentObserver;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.net.TetheringManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.telecom.TelecomManager;
 import android.util.Slog;
 
 public final class CustomSystemTweaksController {
@@ -26,11 +33,49 @@ public final class CustomSystemTweaksController {
     public static final String KEY_HOTSPOT_TIMEOUT = "custom_hotspot_off_timeout_min";
     public static final String KEY_AGGRESSIVE_DOZE = "custom_aggressive_doze";
     public static final String KEY_LOCK_POWER_MENU = "custom_lockscreen_block_power";
+    public static final String KEY_POCKET_MODE = "custom_pocket_mode";
+
+    private static final long POCKET_CHECK_TIMEOUT_MS = 600L;
 
     private final Context mContext;
     private final Context mAttributedContext;
     private final Handler mHandler;
     private String mSavedUsbConfig;
+    private SensorManager mSensorManager;
+    private Sensor mProximitySensor;
+    private boolean mPocketCheckActive;
+
+    private final Runnable mPocketTimeoutTask = this::stopPocketCheck;
+
+    private final SensorEventListener mPocketListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent event) {
+            if (!mPocketCheckActive || event == null || event.values == null
+                    || event.values.length == 0) {
+                return;
+            }
+            float distance = event.values[0];
+            float threshold = mProximitySensor != null
+                    ? Math.min(mProximitySensor.getMaximumRange(), 5.0f)
+                    : 5.0f;
+            stopPocketCheck();
+            if (distance >= 0f && distance < threshold) {
+                KeyguardManager km = mContext.getSystemService(KeyguardManager.class);
+                PowerManager pm = mContext.getSystemService(PowerManager.class);
+                if (km != null && km.isKeyguardLocked() && pm != null && pm.isInteractive()
+                        && !isInCall()) {
+                    Slog.i(TAG, "Pocket detected on locked wake (dist=" + distance
+                            + "), putting device back to sleep");
+                    pm.goToSleep(SystemClock.uptimeMillis(),
+                            PowerManager.GO_TO_SLEEP_REASON_APPLICATION, 0);
+                }
+            }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        }
+    };
 
     private final Runnable mBtTimeoutTask = () -> {
         try {
@@ -82,6 +127,7 @@ public final class CustomSystemTweaksController {
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_BT_TIMEOUT), false, observer, UserHandle.USER_ALL);
 
         IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
@@ -95,10 +141,15 @@ public final class CustomSystemTweaksController {
                 if (action == null) return;
 
                 switch (action) {
+                    case Intent.ACTION_SCREEN_ON:
+                        handleScreenOn();
+                        break;
                     case Intent.ACTION_SCREEN_OFF:
+                        stopPocketCheck();
                         handleScreenOff();
                         break;
                     case Intent.ACTION_USER_PRESENT:
+                        stopPocketCheck();
                         handleUnlock();
                         break;
                     case BluetoothAdapter.ACTION_STATE_CHANGED:
@@ -111,6 +162,54 @@ public final class CustomSystemTweaksController {
                 }
             }
         }, filter, null, mHandler);
+    }
+
+    private boolean isInCall() {
+        try {
+            TelecomManager tm = mContext.getSystemService(TelecomManager.class);
+            return tm != null && (tm.isInCall() || tm.isRinging());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void handleScreenOn() {
+        ContentResolver cr = mContext.getContentResolver();
+        if (Settings.Secure.getIntForUser(cr, KEY_POCKET_MODE, 0, UserHandle.USER_CURRENT) != 1) {
+            return;
+        }
+        KeyguardManager km = mContext.getSystemService(KeyguardManager.class);
+        if (km == null || !km.isKeyguardLocked() || isInCall()) {
+            return;
+        }
+        if (mSensorManager == null) {
+            mSensorManager = mContext.getSystemService(SensorManager.class);
+        }
+        if (mSensorManager == null) {
+            return;
+        }
+        if (mProximitySensor == null) {
+            mProximitySensor = mSensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+        }
+        if (mProximitySensor == null) {
+            return;
+        }
+        stopPocketCheck();
+        mPocketCheckActive = true;
+        mSensorManager.registerListener(
+                mPocketListener, mProximitySensor, SensorManager.SENSOR_DELAY_FASTEST, mHandler);
+        mHandler.postDelayed(mPocketTimeoutTask, POCKET_CHECK_TIMEOUT_MS);
+    }
+
+    private void stopPocketCheck() {
+        mHandler.removeCallbacks(mPocketTimeoutTask);
+        if (mPocketCheckActive && mSensorManager != null) {
+            try {
+                mSensorManager.unregisterListener(mPocketListener);
+            } catch (Throwable ignored) {
+            }
+        }
+        mPocketCheckActive = false;
     }
 
     private void handleScreenOff() {

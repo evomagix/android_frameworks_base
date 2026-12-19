@@ -121,6 +121,7 @@ public class SwipeToScreenshotListener implements PointerEventListener {
         if (event.getEventTime() - event.getDownTime() > 500) {
             return false;
         }
+        mDisplayMetrics = mContext.getResources().getDisplayMetrics();
         int height = mDisplayMetrics.heightPixels;
         int width = mDisplayMetrics.widthPixels;
         float minX = Float.MAX_VALUE;
