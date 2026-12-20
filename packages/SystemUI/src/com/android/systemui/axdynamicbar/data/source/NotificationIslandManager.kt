@@ -512,7 +512,9 @@ constructor(
                             IslandEvent.ReplyAction(
                                 label = a.title
                                     ?: remoteInput.label
-                                    ?: context.getString(com.android.internal.R.string.reply),
+                                    ?: context.getString(
+                                        com.android.internal.R.string.notification_reply_button_accessibility
+                                    ),
                                 action = a,
                                 remoteInput = remoteInput,
                             )
