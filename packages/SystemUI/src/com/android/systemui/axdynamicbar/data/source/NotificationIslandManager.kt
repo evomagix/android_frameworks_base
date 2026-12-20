@@ -513,7 +513,7 @@ constructor(
                                 label = a.title
                                     ?: remoteInput.label
                                     ?: context.getString(
-                                        com.android.internal.R.string.notification_reply_button_accessibility
+                                        com.android.internal.R.string.notification_compact_heads_up_reply
                                     ),
                                 action = a,
                                 remoteInput = remoteInput,
