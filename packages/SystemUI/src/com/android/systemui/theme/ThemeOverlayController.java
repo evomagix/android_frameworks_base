@@ -779,6 +779,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
             return argb;
         }
 
+        final int alpha = argb & 0xFF000000;
         Hct hct = Hct.fromInt(argb);
         double newChroma = hct.getChroma() * chromaFactor;
         if (!tintBackground && isNeutralToken) {
@@ -789,7 +790,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
             newTone = 0.0;
             newChroma = 0.0;
         }
-        return Hct.from(hct.getHue(), newChroma, newTone).toInt();
+        return alpha | (Hct.from(hct.getHue(), newChroma, newTone).toInt() & 0x00FFFFFF);
     }
 
     private void assignColorsToOverlay(FabricatedOverlay overlay,
@@ -809,7 +810,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
 
             int lightArgb = transformMonetColor(
                     p.second.getArgb(mLightColorScheme.getMaterialScheme()), p.first,
-                    chromaFactor, luminanceFactor, tintBackground, amoledBlack);
+                    chromaFactor, luminanceFactor, tintBackground, false);
             int darkArgb = transformMonetColor(
                     p.second.getArgb(mDarkColorScheme.getMaterialScheme()), p.first,
                     chromaFactor, luminanceFactor, tintBackground, amoledBlack);
