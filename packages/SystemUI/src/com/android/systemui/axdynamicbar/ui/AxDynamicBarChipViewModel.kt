@@ -1,5 +1,6 @@
 package com.android.systemui.axdynamicbar.ui
 
+import android.content.Context
 import com.android.systemui.animation.Expandable
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarInteractor
 import com.android.systemui.axdynamicbar.model.IslandEvent
@@ -46,6 +47,7 @@ data class KeyguardBatteryInfo(
 class AxDynamicBarChipViewModel
 @Inject
 constructor(
+    @Application private val context: Context,
     @Application private val applicationScope: CoroutineScope,
     val interactor: AxDynamicBarInteractor,
     batteryInteractor: BatteryInteractor,
@@ -125,7 +127,17 @@ constructor(
                         if (interactor.isOnKeyguard.value) {
                             keyguardExpansion.expand()
                         } else {
-                            statusBarExpansion.expand()
+                            val inGameMode = runCatching {
+                                android.provider.Settings.Secure.getIntForUser(
+                                    context.contentResolver,
+                                    "custom_game_mode_force_active",
+                                    0,
+                                    android.os.UserHandle.USER_CURRENT,
+                                ) == 1
+                            }.getOrDefault(false)
+                            if (!inGameMode) {
+                                statusBarExpansion.expand()
+                            }
                         }
                     } else {
                         statusBarExpansion.collapse()

@@ -142,6 +142,9 @@ final class ColorFade {
     public static final int MODE_FADE = 2;
     public static final int MODE_CRT = 3;
     public static final int MODE_SCALE = 4;
+    public static final int MODE_BLACKHOLE = 5;
+    public static final int MODE_SHUTTER = 6;
+    public static final int MODE_PORTAL = 7;
 
     public ColorFade(int displayId) {
         this(displayId, LocalServices.getService(DisplayManagerInternal.class));
@@ -233,7 +236,8 @@ final class ColorFade {
         // times.  The rest of the animation should run smoothly thereafter.
         // The frames we draw here aren't visible because we are essentially just
         // painting the screenshot as-is.
-        if (mode == MODE_COOL_DOWN || mode == MODE_CRT || mode == MODE_SCALE) {
+        if (mode == MODE_COOL_DOWN || mode == MODE_CRT || mode == MODE_SCALE
+                || mode == MODE_BLACKHOLE || mode == MODE_SHUTTER || mode == MODE_PORTAL) {
             for (int i = 0; i < DEJANK_FRAMES; i++) {
                 draw(1.0f);
             }
@@ -319,7 +323,8 @@ final class ColorFade {
         setQuad(mVertexBuffer, 0, 0, mDisplayWidth, mDisplayHeight);
 
         // Setup GL Textures
-        int texFilter = (mMode == MODE_CRT || mMode == MODE_SCALE)
+        int texFilter = (mMode == MODE_CRT || mMode == MODE_SCALE
+                || mMode == MODE_BLACKHOLE || mMode == MODE_SHUTTER || mMode == MODE_PORTAL)
                 ? GLES20.GL_LINEAR : GLES20.GL_NEAREST;
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexNames[0]);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER,
@@ -494,6 +499,22 @@ final class ColorFade {
                 scaleY = s;
                 opacity = level;
                 gamma = 1.0f;
+            } else if (mMode == MODE_BLACKHOLE) {
+                float s = level * level * level;
+                scaleX = Math.max(0.005f, s);
+                scaleY = Math.max(0.005f, s);
+                opacity = level * (1.0f + 0.65f * (1.0f - level));
+                gamma = 1.0f + 1.4f * (1.0f - level);
+            } else if (mMode == MODE_SHUTTER) {
+                scaleX = 1.0f;
+                scaleY = Math.max(0.004f, level * level);
+                opacity = 0.25f + 0.75f * level;
+                gamma = 1.0f;
+            } else if (mMode == MODE_PORTAL) {
+                scaleX = Math.max(0.004f, level * level);
+                scaleY = 0.82f + 0.18f * level;
+                opacity = level;
+                gamma = 1.0f + 0.8f * (1.0f - level);
             } else {
                 double one_minus_level = 1 - level;
                 double cos = Math.cos(Math.PI * one_minus_level);

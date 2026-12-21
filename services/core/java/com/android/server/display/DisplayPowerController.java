@@ -2373,9 +2373,14 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     }
 
     private int getScreenOffAnimationMode() {
-        if (mScreenOffAnimation == 1) return ColorFade.MODE_CRT;
-        if (mScreenOffAnimation == 2) return ColorFade.MODE_SCALE;
-        return mColorFadeFadesConfig ? ColorFade.MODE_FADE : ColorFade.MODE_COOL_DOWN;
+        switch (mScreenOffAnimation) {
+            case 1: return ColorFade.MODE_CRT;
+            case 2: return ColorFade.MODE_SCALE;
+            case 3: return ColorFade.MODE_BLACKHOLE;
+            case 4: return ColorFade.MODE_SHUTTER;
+            case 5: return ColorFade.MODE_PORTAL;
+            default: return mColorFadeFadesConfig ? ColorFade.MODE_FADE : ColorFade.MODE_COOL_DOWN;
+        }
     }
 
     private final Runnable mCleanListener = this::sendUpdatePowerState;

@@ -374,6 +374,12 @@ constructor(
 
         // Configure the compose battery view
         val batteryView = createBatteryComposeView()
+        batteryView.setOnClickListener {
+            activityStarter.postStartActivityDismissingKeyguard(
+                Intent(Intent.ACTION_POWER_USAGE_SUMMARY),
+                0,
+            )
+        }
         batteryComposeView = batteryView
         mView.requireViewById<ViewGroup>(R.id.hover_system_icons_container).apply {
             addView(batteryView, -1)
@@ -446,6 +452,7 @@ constructor(
             v.pivotY = v.height.toFloat() / 2
         }
         clock.setOnClickListener { launchClockActivity() }
+        date.setOnClickListener { launchCalendarActivity() }
 
         dumpManager.registerDumpable(this)
         configurationController.addCallback(configurationControllerListener)
@@ -461,6 +468,7 @@ constructor(
 
     override fun onViewDetached() {
         clock.setOnClickListener(null)
+        date.setOnClickListener(null)
         privacyIconsController.chipVisibilityListener = null
         dumpManager.unregisterDumpable(this::class.java.simpleName)
         configurationController.removeCallback(configurationControllerListener)
@@ -503,6 +511,14 @@ constructor(
             activityStarter.postStartActivityDismissingKeyguard(nextAlarmIntent)
         } else {
             activityStarter.postStartActivityDismissingKeyguard(DEFAULT_CLOCK_INTENT, 0 /*delay */)
+        }
+    }
+
+    private fun launchCalendarActivity() {
+        val intent =
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+        if (intent.resolveActivity(context.packageManager) != null) {
+            activityStarter.postStartActivityDismissingKeyguard(intent, 0 /* delay */)
         }
     }
 

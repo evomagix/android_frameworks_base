@@ -3164,6 +3164,14 @@ class AppWidgetServiceImpl extends IAppWidgetService.Stub implements WidgetBacku
                 || (widget.views == null)) {
             return;
         }
+        String[] callerPkgs = mContext.getPackageManager().getPackagesForUid(Binder.getCallingUid());
+        if (callerPkgs != null) {
+            for (String pkg : callerPkgs) {
+                if ("com.android.launcher3".equals(pkg)) {
+                    return;
+                }
+            }
+        }
         long bitmapCacheMemoryUsage = widget.views.estimateMemoryUsage();
         long totalMemoryUsage = bitmapCacheMemoryUsage + widget.views.estimateIconMemoryUsage();
         int targetSdk = getWidgetTargetSdkLocked(widget);

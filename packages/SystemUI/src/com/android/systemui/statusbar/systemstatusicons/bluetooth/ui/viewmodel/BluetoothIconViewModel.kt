@@ -22,12 +22,15 @@ import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.policy.BluetoothController
 import com.android.systemui.statusbar.policy.bluetooth.domain.interactor.BluetoothConnectionStatusInteractor
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.ui.viewmodel.SystemStatusIconViewModel
+import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.channels.awaitClose
 
 /**
  * View model for the bluetooth connected system status icon. Emits a bluetooth connected icon when
@@ -35,8 +38,11 @@ import dagger.assisted.AssistedInject
  */
 class BluetoothIconViewModel
 @AssistedInject
-constructor(@Assisted context: Context, interactor: BluetoothConnectionStatusInteractor) :
-    SystemStatusIconViewModel.Default, HydratedActivatable() {
+constructor(
+    @Assisted context: Context,
+    interactor: BluetoothConnectionStatusInteractor,
+    bluetoothController: BluetoothController,
+) : SystemStatusIconViewModel.Default, HydratedActivatable() {
     init {
         SystemStatusIconsInCompose.expectInNewMode()
     }
@@ -46,13 +52,45 @@ constructor(@Assisted context: Context, interactor: BluetoothConnectionStatusInt
     override val visible: Boolean by
         interactor.isBluetoothConnected.hydratedStateOf(traceName = null, initialValue = false)
 
-    override val icon: Icon?
-        get() = visible.toUiState()
+    private val batteryLevel: Int by
+        conflatedCallbackFlow {
+                val callback =
+                    object : BluetoothController.Callback {
+                        override fun onBluetoothStateChange(enabled: Boolean) {
+                            trySend(bluetoothController.getBatteryLevel())
+                        }
 
-    private fun Boolean.toUiState(): Icon? =
+                        override fun onBluetoothDevicesChanged() {
+                            trySend(bluetoothController.getBatteryLevel())
+                        }
+                    }
+                bluetoothController.addCallback(callback)
+                trySend(bluetoothController.getBatteryLevel())
+                awaitClose { bluetoothController.removeCallback(callback) }
+            }
+            .hydratedStateOf(traceName = null, initialValue = -1)
+
+    override val icon: Icon?
+        get() = visible.toUiState(batteryLevel)
+
+    private fun Boolean.toUiState(level: Int): Icon? =
         if (this) {
+            val resId =
+                when {
+                    level == 100 -> R.drawable.stat_sys_data_bluetooth_connected_battery_9
+                    level >= 90 -> R.drawable.stat_sys_data_bluetooth_connected_battery_8
+                    level >= 80 -> R.drawable.stat_sys_data_bluetooth_connected_battery_7
+                    level >= 70 -> R.drawable.stat_sys_data_bluetooth_connected_battery_6
+                    level >= 60 -> R.drawable.stat_sys_data_bluetooth_connected_battery_5
+                    level >= 50 -> R.drawable.stat_sys_data_bluetooth_connected_battery_4
+                    level >= 40 -> R.drawable.stat_sys_data_bluetooth_connected_battery_3
+                    level >= 30 -> R.drawable.stat_sys_data_bluetooth_connected_battery_2
+                    level >= 20 -> R.drawable.stat_sys_data_bluetooth_connected_battery_1
+                    level >= 10 -> R.drawable.stat_sys_data_bluetooth_connected_battery_0
+                    else -> R.drawable.stat_sys_data_bluetooth_connected
+                }
             Icon.Resource(
-                resId = R.drawable.stat_sys_data_bluetooth_connected,
+                resId = resId,
                 contentDescription =
                     ContentDescription.Resource(R.string.accessibility_bluetooth_connected),
             )
