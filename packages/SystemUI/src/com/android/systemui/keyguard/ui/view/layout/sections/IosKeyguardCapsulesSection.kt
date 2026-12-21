@@ -53,7 +53,9 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardSection
+import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardSmartspaceViewModel
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.R as sharedR
@@ -63,6 +65,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -74,6 +77,7 @@ class IosKeyguardCapsulesSection
 constructor(
     @ShadeDisplayAware private val context: Context,
     @Application private val scope: CoroutineScope,
+    private val keyguardClockViewModel: KeyguardClockViewModel,
     private val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
     private val dynamicBar: AxDynamicBarInteractor,
     private val blueprintInteractor: Lazy<KeyguardBlueprintInteractor>,
@@ -84,7 +88,9 @@ constructor(
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val enabledFlow = MutableStateFlow(false)
     private var scrollContainer: HorizontalScrollView? = null
+    private var capsulesRow: LinearLayout? = null
     private var batteryChip: TextView? = null
     private var wifiChip: TextView? = null
     private var mobileChip: TextView? = null
@@ -98,6 +104,13 @@ constructor(
 
     private val enabledObserver = object : ContentObserver(mainHandler) {
         override fun onChange(selfChange: Boolean) {
+            val enabled = isEnabled()
+            enabledFlow.value = enabled
+            if (enabled) {
+                updateConnectivity()
+                updateAlarm()
+                updateRinger()
+            }
             blueprintInteractor.get().refreshBlueprint()
         }
     }
@@ -129,6 +142,7 @@ constructor(
     }
 
     init {
+        enabledFlow.value = isEnabled()
         runCatching {
             context.contentResolver.registerContentObserver(
                 Settings.Secure.getUriFor(KEY_ENABLED),
@@ -203,11 +217,11 @@ constructor(
     }
 
     override fun addViews(constraintLayout: ConstraintLayout) {
-        if (!isEnabled()) return
-
+        // Always attach the container so toggling the setting ON/OFF takes effect immediately
+        // on blueprint refresh without requiring a SystemUI restart.
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
         }
@@ -221,13 +235,16 @@ constructor(
         val scroller = HorizontalScrollView(context).apply {
             id = R.id.ios_keyguard_capsules_view
             isHorizontalScrollBarEnabled = false
+            isFillViewport = true
             overScrollMode = View.OVER_SCROLL_NEVER
             clipChildren = false
             clipToPadding = false
+            visibility = if (isEnabled()) View.VISIBLE else View.GONE
             addView(row)
         }
 
         constraintLayout.addView(scroller)
+        capsulesRow = row
         scrollContainer = scroller
     }
 
@@ -270,26 +287,22 @@ constructor(
             }
         }
 
-        // Hide smoothly during AOD / doze / bouncer to prevent OLED burn-in and clutter
+        // Fade smoothly during AOD / doze / bouncer to prevent OLED burn-in and clutter,
+        // without fighting ConstraintSet visibility when toggling the feature.
+        enabledFlow.value = isEnabled()
         visibilityJob?.cancel()
         visibilityJob = scope.launch(Dispatchers.Main.immediate) {
             combine(
-                dynamicBar.isOnKeyguard,
+                enabledFlow,
                 dynamicBar.isDozing,
                 dynamicBar.dozeAmount.map { it > 0.05f }.distinctUntilChanged(),
                 dynamicBar.isBouncerShowing,
-            ) { onKg, dozing, dozeAmt, bouncer ->
-                onKg && !dozing && !dozeAmt && !bouncer
+            ) { enabled, dozing, dozeAmt, bouncer ->
+                enabled && !dozing && !dozeAmt && !bouncer
             }.distinctUntilChanged().collect { visible ->
                 scroller.animate().cancel()
-                if (visible) {
-                    scroller.visibility = View.VISIBLE
-                    scroller.animate().alpha(1f).setDuration(180L).start()
-                } else {
-                    scroller.animate().alpha(0f).setDuration(120L).withEndAction {
-                        scroller.visibility = View.INVISIBLE
-                    }.start()
-                }
+                val targetAlpha = if (visible) 1f else 0f
+                scroller.animate().alpha(targetAlpha).setDuration(if (visible) 180L else 120L).start()
             }
         }
 
@@ -387,6 +400,10 @@ constructor(
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
         if (scrollContainer == null) return
+        val enabled = isEnabled()
+        val isLargeClock = keyguardClockViewModel.isLargeClockVisible.value
+        capsulesRow?.gravity =
+            (if (isLargeClock) Gravity.CENTER_HORIZONTAL else Gravity.START) or Gravity.CENTER_VERTICAL
 
         val startPadding =
             context.resources.getDimensionPixelSize(clocksR.dimen.clock_padding_start) +
@@ -395,18 +412,37 @@ constructor(
         constraintSet.apply {
             constrainWidth(R.id.ios_keyguard_capsules_view, ConstraintSet.MATCH_CONSTRAINT)
             constrainHeight(R.id.ios_keyguard_capsules_view, ConstraintSet.WRAP_CONTENT)
+            setVisibility(
+                R.id.ios_keyguard_capsules_view,
+                if (enabled) View.VISIBLE else View.GONE,
+            )
+            setAlpha(R.id.ios_keyguard_capsules_view, if (enabled) 1f else 0f)
 
-            // Non-circular barrier above capsules: only references upstream Smartspace/Slice/Weather views
-            createBarrier(
-                R.id.smart_space_pre_capsules_barrier,
-                Barrier.BOTTOM,
-                0,
-                *intArrayOf(
+            val preCapsulesIds = if (isLargeClock) {
+                intArrayOf(
+                    ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE,
+                    sharedR.id.date_smartspace_view_large,
+                    sharedR.id.weather_smartspace_view_large,
+                    sharedR.id.bc_smartspace_view,
+                    R.id.keyguard_slice_view,
+                    R.id.keyguard_weather_area,
+                )
+            } else {
+                intArrayOf(
+                    ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL,
                     sharedR.id.bc_smartspace_view,
                     sharedR.id.date_smartspace_view,
                     R.id.keyguard_slice_view,
                     R.id.keyguard_weather_area,
-                ),
+                )
+            }
+
+            // Non-circular barrier above capsules: handles both large & small clock layouts
+            createBarrier(
+                R.id.smart_space_pre_capsules_barrier,
+                Barrier.BOTTOM,
+                0,
+                *preCapsulesIds,
             )
 
             connect(
@@ -432,22 +468,24 @@ constructor(
                 ConstraintSet.TOP,
                 R.id.smart_space_pre_capsules_barrier,
                 ConstraintSet.BOTTOM,
-                10.dp(),
+                if (isLargeClock) 12.dp() else 10.dp(),
             )
 
-            // Downstream barrier includes capsules so notifications sit cleanly below them
-            createBarrier(
-                R.id.smart_space_barrier_bottom,
-                Barrier.BOTTOM,
-                0,
-                *intArrayOf(
-                    sharedR.id.bc_smartspace_view,
-                    sharedR.id.date_smartspace_view,
-                    R.id.keyguard_slice_view,
-                    R.id.keyguard_weather_area,
-                    R.id.ios_keyguard_capsules_view,
-                ),
-            )
+            // Downstream barrier includes capsules only when enabled so notifications sit below
+            if (enabled) {
+                createBarrier(
+                    R.id.smart_space_barrier_bottom,
+                    Barrier.BOTTOM,
+                    0,
+                    *intArrayOf(
+                        sharedR.id.bc_smartspace_view,
+                        sharedR.id.date_smartspace_view,
+                        R.id.keyguard_slice_view,
+                        R.id.keyguard_weather_area,
+                        R.id.ios_keyguard_capsules_view,
+                    ),
+                )
+            }
         }
     }
 
@@ -476,6 +514,7 @@ constructor(
             }
         }
         scrollContainer = null
+        capsulesRow = null
         batteryChip = null
         wifiChip = null
         mobileChip = null

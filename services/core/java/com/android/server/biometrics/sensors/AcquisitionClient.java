@@ -196,6 +196,10 @@ public abstract class AcquisitionClient<T> extends HalClientMonitor<T> implement
     }
 
     protected final void vibrateSuccess() {
+        boolean customEnabled = android.provider.Settings.Secure.getIntForUser(
+                getContext().getContentResolver(), "custom_fp_success_vib", 1,
+                android.os.UserHandle.USER_CURRENT) == 1;
+        if (!customEnabled) return;
         Vibrator vibrator = getContext().getSystemService(Vibrator.class);
         if (vibrator != null && mShouldVibrate) {
             vibrator.vibrate(Process.myUid(),

@@ -15,6 +15,7 @@
  */
 package com.android.systemui.deviceentry.domain.interactor
 
+import android.os.UserHandle
 import com.android.keyguard.logging.BiometricUnlockLogger
 import com.android.systemui.Flags
 import com.android.systemui.biometrics.data.repository.FingerprintPropertyRepository
@@ -28,6 +29,7 @@ import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.power.shared.model.WakeSleepReason
 import com.android.systemui.util.kotlin.FlowDumperImpl
 import com.android.systemui.util.kotlin.sample
+import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.time.SystemClock
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -57,6 +59,7 @@ constructor(
     private val logger: BiometricUnlockLogger,
     powerInteractor: PowerInteractor,
     keyguardInteractor: KeyguardInteractor,
+    private val secureSettings: SecureSettings,
     private val systemClock: SystemClock,
     dumpManager: DumpManager,
 ) : FlowDumperImpl(dumpManager) {
@@ -98,7 +101,13 @@ constructor(
                     !powerButtonDown &&
                         systemClock.uptimeMillis() - lastPowerButtonWakeup >
                             recentPowerButtonPressThresholdMs
-                val allowHaptic = !sideFpsEnrolled || sideFpsAllowsHaptic
+                val customEnabled =
+                    secureSettings.getIntForUser(
+                        "custom_fp_success_vib",
+                        1,
+                        UserHandle.USER_CURRENT,
+                    ) == 1
+                val allowHaptic = customEnabled && (!sideFpsEnrolled || sideFpsAllowsHaptic)
                 if (!allowHaptic) {
                     logger.d("Skip success haptic. Recent power button press or button is down.")
                 }
@@ -145,7 +154,13 @@ constructor(
         playErrorHapticForBiometricFailure
             .sample(combine(powerButtonSideFpsEnrolled, powerButtonDown, ::Pair))
             .filter { (sideFpsEnrolled, powerButtonDown) ->
-                val allowHaptic = !sideFpsEnrolled || !powerButtonDown
+                val customEnabled =
+                    secureSettings.getIntForUser(
+                        "custom_fp_error_vib",
+                        1,
+                        UserHandle.USER_CURRENT,
+                    ) == 1
+                val allowHaptic = customEnabled && (!sideFpsEnrolled || !powerButtonDown)
                 if (!allowHaptic) {
                     logger.d("Skip error haptic. Power button is down.")
                 }

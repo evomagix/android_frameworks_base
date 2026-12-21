@@ -8,4 +8,13 @@
     <string name="qs_game_mode_label">Game Mode</string>
     <string name="qs_game_mode_on">Enabled</string>
     <string name="qs_game_mode_auto">Automatic</string>
+    <string name="qs_refresh_rate_label">Refresh rate</string>
+    <string name="qs_refresh_rate_auto">Auto (%1$d Hz)</string>
+    <string name="qs_fps_info_label">FPS Monitor</string>
+    <string name="qs_fps_info_on">Active</string>
+    <string name="qs_fps_info_off">Off</string>
+    <string name="qs_sound_mode_label">Sound mode</string>
+    <string name="qs_sound_mode_ring">Ring</string>
+    <string name="qs_sound_mode_vibrate">Vibrate</string>
+    <string name="qs_sound_mode_silent">Silent</string>
 </resources>

@@ -33,6 +33,7 @@ import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.IconDrawableFactory;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -186,17 +187,30 @@ public class SystemUIToast implements ToastPlugin.Toast {
                     + " user=" + mUserId);
         }
 
+        final boolean showToastIcon = Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), "custom_toast_app_icon", 1,
+                UserHandle.USER_CURRENT) == 1;
+
         if (appInfo != null && appInfo.targetSdkVersion < Build.VERSION_CODES.S) {
             // no two-line limit
             textView.setMaxLines(Integer.MAX_VALUE);
+        }
 
-            // no app icon
-            toastView.findViewById(com.android.systemui.res.R.id.icon).setVisibility(View.GONE);
+        if (!showToastIcon) {
+            iconView.setVisibility(View.GONE);
         } else {
             Drawable icon = getBadgedIcon(mContext, mPackageName, mUserId);
+            if (icon == null && appInfo != null
+                    && mContext.getApplicationContext() instanceof Application) {
+                try {
+                    icon = IconDrawableFactory.newInstance(mContext)
+                            .getBadgedIcon(appInfo, UserHandle.getUserId(appInfo.uid));
+                } catch (Throwable ignored) { }
+            }
             if (icon == null) {
                 iconView.setVisibility(View.GONE);
             } else {
+                iconView.setVisibility(View.VISIBLE);
                 iconView.setImageDrawable(icon);
                 if (appInfo == null) {
                     Log.d(TAG, "No appInfo for pkg=" + mPackageName + " usr=" + mUserId);
