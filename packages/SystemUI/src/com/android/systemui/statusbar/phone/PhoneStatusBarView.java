@@ -404,6 +404,82 @@ public class PhoneStatusBarView extends FrameLayout {
     private int mBatteryLevel = 100;
     private android.database.ContentObserver mBatteryBarObserver;
     private android.content.BroadcastReceiver mBatteryBarReceiver;
+    private android.widget.ImageView mCustomLogoView;
+    private int mCustomLogoStyle = 0;
+    private boolean mCustomLogoAccent = false;
+    private int mLastLogoTint = 0;
+
+    private void ensureCustomLogoView() {
+        if (mCustomLogoView != null) return;
+        android.view.View startContainer = findViewById(R.id.status_bar_start_side_content);
+        if (!(startContainer instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup vg = (android.view.ViewGroup) startContainer;
+        android.view.ViewGroup targetRow = vg;
+        if (vg.getChildCount() > 0 && vg.getChildAt(0) instanceof android.widget.LinearLayout) {
+            targetRow = (android.view.ViewGroup) vg.getChildAt(0);
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int sizePx = Math.round(16f * density);
+        android.widget.ImageView iv = new android.widget.ImageView(getContext());
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        iv.setVisibility(View.GONE);
+        android.widget.LinearLayout.LayoutParams lp =
+                new android.widget.LinearLayout.LayoutParams(sizePx, sizePx);
+        lp.gravity = android.view.Gravity.CENTER_VERTICAL;
+        lp.setMarginEnd(Math.round(5f * density));
+        targetRow.addView(iv, 0, lp);
+        mCustomLogoView = iv;
+    }
+
+    private void updateCustomLogoTint() {
+        if (mCustomLogoView == null || mCustomLogoStyle == 0) return;
+        int tintColor;
+        if (mCustomLogoAccent) {
+            int custom = android.provider.Settings.Secure.getIntForUser(
+                    getContext().getContentResolver(), "custom_monet_accent_color", 0,
+                    android.os.UserHandle.USER_CURRENT);
+            tintColor = custom != 0
+                    ? custom
+                    : getContext().getColor(android.R.color.system_accent1_400);
+        } else {
+            android.view.View clockView = findViewById(R.id.clock);
+            if (clockView instanceof android.widget.TextView) {
+                tintColor = ((android.widget.TextView) clockView).getCurrentTextColor();
+            } else {
+                tintColor = 0xFFFFFFFF;
+            }
+        }
+        if (tintColor != mLastLogoTint) {
+            mLastLogoTint = tintColor;
+            mCustomLogoView.setImageTintList(android.content.res.ColorStateList.valueOf(tintColor));
+        }
+    }
+
+    private void updateCustomLogoSettings() {
+        ensureCustomLogoView();
+        if (mCustomLogoView == null) return;
+        android.content.ContentResolver cr = getContext().getContentResolver();
+        mCustomLogoStyle = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_sb_logo", 0, android.os.UserHandle.USER_CURRENT);
+        mCustomLogoAccent = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_sb_logo_accent", 0, android.os.UserHandle.USER_CURRENT) == 1;
+        int resId = 0;
+        if (mCustomLogoStyle == 1) {
+            resId = R.drawable.ic_sb_logo_customos;
+        } else if (mCustomLogoStyle == 2) {
+            resId = R.drawable.ic_sb_logo_bolt;
+        } else if (mCustomLogoStyle == 3) {
+            resId = R.drawable.ic_sb_logo_android;
+        }
+        if (resId != 0) {
+            mCustomLogoView.setImageResource(resId);
+            mCustomLogoView.setVisibility(View.VISIBLE);
+            updateCustomLogoTint();
+        } else {
+            mCustomLogoView.setVisibility(View.GONE);
+        }
+    }
 
     private void updateBatteryBarSettings() {
         android.content.ContentResolver cr = getContext().getContentResolver();
@@ -417,6 +493,7 @@ public class PhoneStatusBarView extends FrameLayout {
         } else {
             unregisterBatteryLevelReceiver();
         }
+        updateCustomLogoSettings();
         invalidate();
     }
 
@@ -474,6 +551,12 @@ public class PhoneStatusBarView extends FrameLayout {
             cr.registerContentObserver(
                     android.provider.Settings.System.getUriFor("custom_battery_bar_thickness"),
                     false, mBatteryBarObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_sb_logo"),
+                    false, mBatteryBarObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_sb_logo_accent"),
+                    false, mBatteryBarObserver, android.os.UserHandle.USER_ALL);
         } catch (Exception ignored) { }
         updateBatteryBarSettings();
     }
@@ -490,6 +573,7 @@ public class PhoneStatusBarView extends FrameLayout {
 
     @Override
     protected void dispatchDraw(android.graphics.Canvas canvas) {
+        updateCustomLogoTint();
         super.dispatchDraw(canvas);
         if (mBatteryBarEnabled && getWidth() > 0) {
             int color = mBatteryLevel <= 15 ? 0xFFFF3B30

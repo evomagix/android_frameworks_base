@@ -86,8 +86,13 @@ public class NotificationShadeWindowView extends WindowRootView {
     private long mEdgePulseStartMs = 0L;
     private long mChargePulseStartMs = 0L;
     private int mEdgeAccentColor = 0xFF1B6EF3;
+    private int mEdgeStyle = 0; // 0=Monet, 1=Rainbow, 2=Neon Cyan, 3=White
     private int mChargeAccentColor = 0xFF38BDF8;
     private final android.graphics.Paint mEdgePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Matrix mEdgeRainbowMatrix = new android.graphics.Matrix();
+    private android.graphics.SweepGradient mEdgeRainbowShader;
+    private int mEdgeShaderW = 0;
+    private int mEdgeShaderH = 0;
     private final android.graphics.Paint mChargeWavePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private android.widget.ImageView mLockMediaArtView;
     private android.media.session.MediaSessionManager mMediaSessionManager;
@@ -234,10 +239,26 @@ public class NotificationShadeWindowView extends WindowRootView {
             mEdgePulseReceiver = new android.content.BroadcastReceiver() {
                 @Override
                 public void onReceive(Context ctx, android.content.Intent intent) {
-                    if (android.provider.Settings.Secure.getIntForUser(
+                    boolean forcePreview = intent != null && intent.getBooleanExtra("preview", false);
+                    boolean enabled = android.provider.Settings.Secure.getIntForUser(
                             ctx.getContentResolver(), "custom_edge_lighting", 1,
-                            android.os.UserHandle.USER_CURRENT) == 1) {
-                        mEdgeAccentColor = resolveCustomAccentColor(ctx);
+                            android.os.UserHandle.USER_CURRENT) == 1;
+                    if (enabled || forcePreview) {
+                        mEdgeStyle = android.provider.Settings.Secure.getIntForUser(
+                                ctx.getContentResolver(), "custom_edge_lighting_style", 0,
+                                android.os.UserHandle.USER_CURRENT);
+                        int widthDp = android.provider.Settings.Secure.getIntForUser(
+                                ctx.getContentResolver(), "custom_edge_lighting_width", 6,
+                                android.os.UserHandle.USER_CURRENT);
+                        float density = ctx.getResources().getDisplayMetrics().density;
+                        mEdgePaint.setStrokeWidth(Math.max(3, Math.min(10, widthDp)) * density);
+                        if (mEdgeStyle == 2) {
+                            mEdgeAccentColor = 0xFF00E5FF;
+                        } else if (mEdgeStyle == 3) {
+                            mEdgeAccentColor = 0xFFFFFFFF;
+                        } else {
+                            mEdgeAccentColor = resolveCustomAccentColor(ctx);
+                        }
                         mEdgePulseStartMs = android.os.SystemClock.uptimeMillis();
                         setWillNotDraw(false);
                         postInvalidateOnAnimation();
@@ -247,7 +268,7 @@ public class NotificationShadeWindowView extends WindowRootView {
             getContext().registerReceiver(
                     mEdgePulseReceiver,
                     new android.content.IntentFilter("org.custom.action.EDGE_LIGHTING_PULSE"),
-                    Context.RECEIVER_NOT_EXPORTED);
+                    Context.RECEIVER_EXPORTED);
         }
         if (mCustomScreenMediaReceiver == null) {
             mCustomScreenMediaReceiver = new android.content.BroadcastReceiver() {
@@ -452,12 +473,29 @@ public class NotificationShadeWindowView extends WindowRootView {
         boolean keepAnimating = false;
         if (mEdgePulseStartMs > 0L) {
             long elapsed = android.os.SystemClock.uptimeMillis() - mEdgePulseStartMs;
-            if (elapsed < 1600L) {
-                float phase = (elapsed % 800L) / 800f;
-                int alpha = (int) ((1.0f - (elapsed / 1600f))
-                        * (0.5f + 0.5f * Math.sin(phase * Math.PI * 2.0)) * 230f);
-                mEdgePaint.setColor((Math.max(0, Math.min(255, alpha)) << 24)
-                        | (mEdgeAccentColor & 0x00FFFFFF));
+            if (elapsed < 1800L) {
+                float phase = (elapsed % 900L) / 900f;
+                int alpha = Math.max(0, Math.min(255, (int) ((1.0f - (elapsed / 1800f))
+                        * (0.5f + 0.5f * Math.sin(phase * Math.PI * 2.0)) * 235f)));
+                if (mEdgeStyle == 1 && getWidth() > 0 && getHeight() > 0) {
+                    if (mEdgeRainbowShader == null
+                            || mEdgeShaderW != getWidth() || mEdgeShaderH != getHeight()) {
+                        mEdgeShaderW = getWidth();
+                        mEdgeShaderH = getHeight();
+                        mEdgeRainbowShader = new android.graphics.SweepGradient(
+                                mEdgeShaderW * 0.5f, mEdgeShaderH * 0.5f,
+                                new int[]{0xFF38BDF8, 0xFFA855F7, 0xFFEC4899, 0xFFF59E0B, 0xFF34D399, 0xFF38BDF8},
+                                null);
+                    }
+                    mEdgeRainbowMatrix.setRotate((elapsed / 1800f) * 360f,
+                            mEdgeShaderW * 0.5f, mEdgeShaderH * 0.5f);
+                    mEdgeRainbowShader.setLocalMatrix(mEdgeRainbowMatrix);
+                    mEdgePaint.setShader(mEdgeRainbowShader);
+                    mEdgePaint.setAlpha(alpha);
+                } else {
+                    mEdgePaint.setShader(null);
+                    mEdgePaint.setColor((alpha << 24) | (mEdgeAccentColor & 0x00FFFFFF));
+                }
                 float halfStroke = mEdgePaint.getStrokeWidth() * 0.5f;
                 float cornerRadius = 32f * getResources().getDisplayMetrics().density;
                 android.view.WindowInsets insets = getRootWindowInsets();
@@ -475,6 +513,7 @@ public class NotificationShadeWindowView extends WindowRootView {
                 keepAnimating = true;
             } else {
                 mEdgePulseStartMs = 0L;
+                mEdgePaint.setShader(null);
             }
         }
         if (mChargePulseStartMs > 0L) {

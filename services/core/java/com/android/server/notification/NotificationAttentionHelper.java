@@ -208,6 +208,28 @@ public final class NotificationAttentionHelper {
     private boolean mInCallStateOffHook = false;
     @GuardedBy("mLock")
     private boolean mScreenOn = true;
+
+    @GuardedBy("mLock")
+    private final android.util.ArrayMap<String, Long> mCustomPkgLastAlertMs =
+            new android.util.ArrayMap<>();
+
+    private static boolean shouldApplyCustomNotifCooldown(NotificationRecord record) {
+        if (record == null || record.getSbn() == null || record.getNotification() == null) {
+            return false;
+        }
+        Notification n = record.getNotification();
+        if (n.fullScreenIntent != null || (n.flags & Notification.FLAG_INSISTENT) != 0) {
+            return false;
+        }
+        String cat = n.category;
+        if (Notification.CATEGORY_CALL.equals(cat)
+                || Notification.CATEGORY_ALARM.equals(cat)
+                || Notification.CATEGORY_NAVIGATION.equals(cat)
+                || Notification.CATEGORY_EVENT.equals(cat)) {
+            return false;
+        }
+        return true;
+    }
     private boolean mUserPresent = false;
     @GuardedBy("mLock")
     private boolean mNotificationPulseEnabled;
@@ -567,6 +589,22 @@ public final class NotificationAttentionHelper {
                         hasValidVibrate && mNotificationCooldownVibrateUnlocked && mUserPresent;
                 boolean hasAudibleAlert = hasValidSound || hasValidVibrate;
                 shouldMuteReason = shouldMuteNotificationLocked(record, signals, hasAudibleAlert);
+                if (shouldMuteReason == MUTE_REASON_NOT_MUTED && hasAudibleAlert) {
+                    int customCooldownSec = android.provider.Settings.Secure.getIntForUser(
+                            mContext.getContentResolver(), "custom_notif_sound_cooldown_sec", 0,
+                            android.os.UserHandle.USER_CURRENT);
+                    if (customCooldownSec > 0 && shouldApplyCustomNotifCooldown(record)) {
+                        String pkg = record.getSbn().getPackageName();
+                        long nowMs = android.os.SystemClock.elapsedRealtime();
+                        Long prevMs = mCustomPkgLastAlertMs.get(pkg);
+                        if (prevMs != null && (nowMs - prevMs) < customCooldownSec * 1000L) {
+                            hasValidSound = false;
+                            hasValidVibrate = false;
+                        } else {
+                            mCustomPkgLastAlertMs.put(pkg, nowMs);
+                        }
+                    }
+                }
                 if (shouldMuteReason == MUTE_REASON_NOT_MUTED) {
                     if (!sentAccessibilityEvent) {
                         sentAccessibilityEvent = sendAccessibilityEvent(record);

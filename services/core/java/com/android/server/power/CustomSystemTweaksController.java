@@ -1,6 +1,7 @@
 package com.android.server.power;
 
 import android.app.KeyguardManager;
+import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.content.BroadcastReceiver;
@@ -22,6 +23,8 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.UserHandle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
 import android.util.Slog;
@@ -36,8 +39,10 @@ public final class CustomSystemTweaksController {
     public static final String KEY_LOCK_POWER_MENU = "custom_lockscreen_block_power";
     public static final String KEY_POCKET_MODE = "custom_pocket_mode";
     public static final String KEY_CLIPBOARD_AUTO_CLEAR = "custom_clipboard_auto_clear_sec";
+    public static final String KEY_FLIP_TO_DND = "custom_flip_to_dnd";
 
     private static final long POCKET_CHECK_TIMEOUT_MS = 600L;
+    private static final long FLIP_DND_CONFIRM_MS = 1200L;
 
     private final Context mContext;
     private final Context mAttributedContext;
@@ -45,8 +50,64 @@ public final class CustomSystemTweaksController {
     private String mSavedUsbConfig;
     private SensorManager mSensorManager;
     private Sensor mProximitySensor;
+    private Sensor mAccelSensor;
     private boolean mPocketCheckActive;
+    private boolean mFlipListenerActive;
+    private boolean mFlipFaceDownPending;
+    private boolean mFlipDndActive;
+    private int mFlipPrevFilter = NotificationManager.INTERRUPTION_FILTER_ALL;
     private ClipboardManager mClipboardManager;
+
+    private final Runnable mFlipEnterDndTask = () -> {
+        mFlipFaceDownPending = false;
+        if (mFlipDndActive || isInCall()) return;
+        try {
+            NotificationManager nm = mContext.getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            int cur = nm.getCurrentInterruptionFilter();
+            if (cur == NotificationManager.INTERRUPTION_FILTER_ALL) {
+                mFlipPrevFilter = cur;
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                mFlipDndActive = true;
+                Vibrator vib = mContext.getSystemService(Vibrator.class);
+                if (vib != null && vib.hasVibrator()) {
+                    vib.vibrate(VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE));
+                }
+                Slog.i(TAG, "Flip-to-Shhh activated DND");
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Flip-to-Shhh failed", t);
+        }
+    };
+
+    private final SensorEventListener mFlipListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent event) {
+            if (event == null || event.values == null || event.values.length < 3) return;
+            float x = event.values[0];
+            float y = event.values[1];
+            float z = event.values[2];
+            boolean faceDownFlat = z < -8.5f && Math.abs(x) < 2.8f && Math.abs(y) < 2.8f;
+            if (faceDownFlat) {
+                if (!mFlipDndActive && !mFlipFaceDownPending) {
+                    mFlipFaceDownPending = true;
+                    mHandler.postDelayed(mFlipEnterDndTask, FLIP_DND_CONFIRM_MS);
+                }
+            } else if (z > -5.5f) {
+                if (mFlipFaceDownPending) {
+                    mFlipFaceDownPending = false;
+                    mHandler.removeCallbacks(mFlipEnterDndTask);
+                }
+                if (mFlipDndActive) {
+                    restoreFlipDnd();
+                }
+            }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        }
+    };
 
     private final Runnable mClipboardClearTask = () -> {
         try {
@@ -136,9 +197,12 @@ public final class CustomSystemTweaksController {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 scheduleBtTimeout();
+                updateFlipToDndRegistration();
             }
         };
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_BT_TIMEOUT), false, observer, UserHandle.USER_ALL);
+        cr.registerContentObserver(Settings.Secure.getUriFor(KEY_FLIP_TO_DND), false, observer, UserHandle.USER_ALL);
+        updateFlipToDndRegistration();
 
         mClipboardManager = mContext.getSystemService(ClipboardManager.class);
         if (mClipboardManager != null) {
@@ -237,6 +301,51 @@ public final class CustomSystemTweaksController {
             }
         }
         mPocketCheckActive = false;
+    }
+
+    private void updateFlipToDndRegistration() {
+        boolean enabled = Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), KEY_FLIP_TO_DND, 0, UserHandle.USER_CURRENT) == 1;
+        if (enabled && !mFlipListenerActive) {
+            if (mSensorManager == null) {
+                mSensorManager = mContext.getSystemService(SensorManager.class);
+            }
+            if (mSensorManager != null) {
+                if (mAccelSensor == null) {
+                    mAccelSensor = mSensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+                }
+                if (mAccelSensor != null) {
+                    mFlipListenerActive = mSensorManager.registerListener(
+                            mFlipListener, mAccelSensor, SensorManager.SENSOR_DELAY_NORMAL, mHandler);
+                }
+            }
+        } else if (!enabled && mFlipListenerActive) {
+            mHandler.removeCallbacks(mFlipEnterDndTask);
+            mFlipFaceDownPending = false;
+            if (mSensorManager != null) {
+                try {
+                    mSensorManager.unregisterListener(mFlipListener);
+                } catch (Throwable ignored) {
+                }
+            }
+            mFlipListenerActive = false;
+            if (mFlipDndActive) {
+                restoreFlipDnd();
+            }
+        }
+    }
+
+    private void restoreFlipDnd() {
+        mFlipDndActive = false;
+        try {
+            NotificationManager nm = mContext.getSystemService(NotificationManager.class);
+            if (nm != null && nm.getCurrentInterruptionFilter()
+                    == NotificationManager.INTERRUPTION_FILTER_PRIORITY) {
+                nm.setInterruptionFilter(mFlipPrevFilter);
+                Slog.i(TAG, "Flip-to-Shhh restored interruption filter");
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void handleScreenOff() {
