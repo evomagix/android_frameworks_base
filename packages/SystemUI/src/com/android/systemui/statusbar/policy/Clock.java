@@ -318,7 +318,6 @@ public class Clock extends TextView implements
         }
     }
 
-    @Override
     private int mClockChipStyle = 0;
 
     private static int readClockChipStyle(Context context) {
@@ -366,6 +365,7 @@ public class Clock extends TextView implements
         setBackground(bg);
     }
 
+    @Override
     public void onDarkChanged(ArrayList<Rect> areas, float darkIntensity, int tint) {
         mNonAdaptedColor = DarkIconDispatcher.getTint(areas, this, tint);
         if (mClockChipStyle == 1 || mClockChipStyle == 3) {

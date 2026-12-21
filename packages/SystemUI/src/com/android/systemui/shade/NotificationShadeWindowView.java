@@ -252,13 +252,13 @@ public class NotificationShadeWindowView extends WindowRootView {
             mLockMediaArtView.setColorFilter(0x80000000, android.graphics.PorterDuff.Mode.SRC_OVER);
             mLockMediaArtView.setAlpha(0f);
             mLockMediaArtView.setVisibility(View.GONE);
-            addView(mLockMediaArtView, 0, new LayoutParams(
-                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            addView(mLockMediaArtView, 0, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
         if (mPulseView == null) {
             mPulseView = new CustomPulseView(getContext());
-            addView(mPulseView, 1, new LayoutParams(
-                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            addView(mPulseView, 1, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
         if (mEdgePulseReceiver == null) {
             mEdgePulseReceiver = new android.content.BroadcastReceiver() {
