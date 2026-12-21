@@ -88,7 +88,9 @@ public final class CustomSystemTweaksController {
     };
     private final Runnable mFlashStopSafetyTask = this::stopFlashOnCall;
 
-    private final Runnable mFlipEnterDndTask = () -> {
+    private final Runnable mFlipEnterDndTask = this::enterFlipDnd;
+
+    private void enterFlipDnd() {
         mFlipFaceDownPending = false;
         if (mFlipDndActive || isInCall()) return;
         try {
@@ -108,7 +110,7 @@ public final class CustomSystemTweaksController {
         } catch (Throwable t) {
             Slog.w(TAG, "Flip-to-Shhh failed", t);
         }
-    };
+    }
 
     private final SensorEventListener mFlipListener = new SensorEventListener() {
         @Override
