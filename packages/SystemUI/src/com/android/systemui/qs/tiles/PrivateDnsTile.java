@@ -17,6 +17,7 @@ import android.text.TextUtils;
 import androidx.annotation.Nullable;
 
 import com.android.internal.logging.MetricsLogger;
+import com.android.systemui.Prefs;
 import com.android.systemui.animation.Expandable;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
@@ -39,8 +40,32 @@ public class PrivateDnsTile extends QSTileImpl<BooleanState> {
     private static final String MODE_OFF = "off";
     private static final String MODE_OPPORTUNISTIC = "opportunistic";
     private static final String MODE_HOSTNAME = "hostname";
+    private static final String PREF_LAST_ACTIVE_DNS_MODE = "private_dns_tile_last_active_mode";
 
     private boolean mListening = false;
+    private String mLastSavedMode = null;
+
+    private void rememberActiveMode(String mode) {
+        if ((MODE_HOSTNAME.equals(mode) || MODE_OPPORTUNISTIC.equals(mode))
+                && !mode.equals(mLastSavedMode)) {
+            mLastSavedMode = mode;
+            Prefs.putString(mContext, PREF_LAST_ACTIVE_DNS_MODE, mode);
+        }
+    }
+
+    private String resolveRestoreMode() {
+        boolean hasSpecifier = !TextUtils.isEmpty(getSpecifier());
+        String lastActive = mLastSavedMode != null
+                ? mLastSavedMode
+                : Prefs.getString(mContext, PREF_LAST_ACTIVE_DNS_MODE, null);
+        if (MODE_HOSTNAME.equals(lastActive) && hasSpecifier) {
+            return MODE_HOSTNAME;
+        }
+        if (MODE_OPPORTUNISTIC.equals(lastActive)) {
+            return MODE_OPPORTUNISTIC;
+        }
+        return hasSpecifier ? MODE_HOSTNAME : MODE_OPPORTUNISTIC;
+    }
 
     private final ContentObserver mObserver = new ContentObserver(mUiHandler) {
         @Override
@@ -117,13 +142,11 @@ public class PrivateDnsTile extends QSTileImpl<BooleanState> {
     @Override
     protected void handleClick(@Nullable Expandable expandable) {
         String cur = getCurrentMode();
-        String specifier = getSpecifier();
         String next;
         if (MODE_OFF.equals(cur)) {
-            next = MODE_OPPORTUNISTIC;
-        } else if (MODE_OPPORTUNISTIC.equals(cur)) {
-            next = !TextUtils.isEmpty(specifier) ? MODE_HOSTNAME : MODE_OFF;
+            next = resolveRestoreMode();
         } else {
+            rememberActiveMode(cur);
             next = MODE_OFF;
         }
         Settings.Global.putString(
@@ -134,6 +157,7 @@ public class PrivateDnsTile extends QSTileImpl<BooleanState> {
     @Override
     protected void handleUpdateState(BooleanState state, Object arg) {
         String mode = getCurrentMode();
+        rememberActiveMode(mode);
         String specifier = getSpecifier();
         state.label = mContext.getString(R.string.qs_private_dns_label);
         state.icon = ResourceIcon.get(R.drawable.ic_qs_private_dns);

@@ -13046,7 +13046,7 @@ public final class Settings {
 
         /**
          * What behavior should be invoked when the volume hush gesture is triggered
-         * One of VOLUME_HUSH_OFF, VOLUME_HUSH_VIBRATE, VOLUME_HUSH_MUTE.
+         * One of VOLUME_HUSH_OFF, VOLUME_HUSH_VIBRATE, VOLUME_HUSH_MUTE, VOLUME_HUSH_CYCLE.
          *
          * @hide
          */
@@ -13063,6 +13063,8 @@ public final class Settings {
         /** @hide */
         @SystemApi
         public static final int VOLUME_HUSH_MUTE = 2;
+        /** @hide */
+        public static final int VOLUME_HUSH_CYCLE = 3;
 
         /**
          * The number of times (integer) the user has manually enabled battery saver.
@@ -13766,6 +13768,36 @@ public final class Settings {
          */
         public static final String HBM_SETTING_KEY =
                 "com.android.server.display.HBM_SETTING_KEY";
+
+       /**
+         * Whether to show ambient instead of waking for the tap gesture
+         * @hide
+         */
+        public static final String DOZE_TAP_GESTURE_AMBIENT = "doze_tap_gesture_ambient";
+
+        /**
+         * Whether to show ambient instead of waking for the pickup gesture
+         * Do note quick pickup (device sensor) is already configured to do that
+         * @hide
+         */
+        public static final String DOZE_PICK_UP_GESTURE_AMBIENT = "doze_pick_up_gesture_ambient";
+
+        /**
+         * Style of the desktop mode app handle: one of the {@code DESKTOP_MODE_APP_HANDLE_STYLE_*}
+         * values. Defaults to {@link #DESKTOP_MODE_APP_HANDLE_STYLE_PILL}.
+         *
+         * @hide
+         */
+        public static final String DESKTOP_MODE_APP_HANDLE_STYLE = "desktop_mode_app_handle_style";
+
+        /** @hide */
+        public static final int DESKTOP_MODE_APP_HANDLE_STYLE_PILL = 0;
+
+        /** @hide */
+        public static final int DESKTOP_MODE_APP_HANDLE_STYLE_HIDDEN = 1;
+
+        /** @hide */
+        public static final int DESKTOP_MODE_APP_HANDLE_STYLE_DOTS = 2;
 
         /**
          * Keys we no longer back up under the current schema, but want to continue to

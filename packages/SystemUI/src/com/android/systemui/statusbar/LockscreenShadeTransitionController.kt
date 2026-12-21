@@ -307,6 +307,22 @@ constructor(
         return isLockedDownShade
     }
 
+    fun isForbiddenSwipeDownQS(): Boolean {
+        val userId = lockScreenUserManager.getCurrentUserId()
+        if (
+            android.provider.Settings.Secure.getIntForUser(
+                context.contentResolver,
+                "custom_lockscreen_block_qs",
+                0,
+                userId,
+            ) != 1
+        ) {
+            return false
+        }
+        val km = context.getSystemService(android.app.KeyguardManager::class.java)
+        return km != null && km.isKeyguardSecure && km.isKeyguardLocked
+    }
+
     /** @return true if the interaction is accepted, false if it should be cancelled */
     internal fun canDragDown(startingChild: View? = null): Boolean {
         if (SceneContainerFlag.isEnabled) {
@@ -606,13 +622,17 @@ constructor(
             expandView.isGroupExpansionChanging = true
             expandView.entryAdapter.sbn?.userId?.let { userId = it }
         }
+        val forbiddenQs = isForbiddenSwipeDownQS()
         var fullShadeNeedsBouncer =
             (!lockScreenUserManager.shouldShowLockscreenNotifications() ||
-                falsingCollector.shouldEnforceBouncer())
-        if (keyguardBypassController.bypassEnabled) {
+                falsingCollector.shouldEnforceBouncer() ||
+                forbiddenQs)
+        if (keyguardBypassController.bypassEnabled && !forbiddenQs) {
             fullShadeNeedsBouncer = false
         }
-        if (lockScreenUserManager.isLockscreenPublicMode(userId) && fullShadeNeedsBouncer) {
+        if ((lockScreenUserManager.isLockscreenPublicMode(userId) || forbiddenQs) &&
+            fullShadeNeedsBouncer
+        ) {
             statusBarStateController.setLeaveOpenOnKeyguardHide(true)
             var onDismissAction: OnDismissAction? = null
             if (animationHandler != null) {
