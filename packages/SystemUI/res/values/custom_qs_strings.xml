@@ -17,4 +17,45 @@
     <string name="qs_sound_mode_ring">Ring</string>
     <string name="qs_sound_mode_vibrate">Vibrate</string>
     <string name="qs_sound_mode_silent">Silent</string>
+
+    <!-- CustomOS Extended QS Tiles -->
+    <string name="qs_screenshot_label">Screenshot</string>
+    <string name="qs_screenshot_hint">Hold for partial</string>
+
+    <string name="qs_private_dns_label">Private DNS</string>
+    <string name="qs_private_dns_off">Off</string>
+    <string name="qs_private_dns_auto">Automatic</string>
+
+    <string name="qs_volume_panel_label">Volume panel</string>
+
+    <string name="qs_screen_off_label">Lock screen</string>
+
+    <string name="qs_auto_brightness_label">Auto brightness</string>
+    <string name="qs_auto_brightness_on">Adaptive</string>
+    <string name="qs_auto_brightness_off">Manual</string>
+
+    <string name="qs_data_switch_label">Data SIM</string>
+    <string name="qs_data_switch_single_sim">Single SIM</string>
+    <string name="qs_data_switch_sim_slot">SIM %1$d</string>
+
+    <string name="qs_compass_label">Compass</string>
+    <string name="qs_compass_init">Calibrating…</string>
+    <string name="qs_compass_n">N</string>
+    <string name="qs_compass_ne">NE</string>
+    <string name="qs_compass_e">E</string>
+    <string name="qs_compass_se">SE</string>
+    <string name="qs_compass_s">S</string>
+    <string name="qs_compass_sw">SW</string>
+    <string name="qs_compass_w">W</string>
+    <string name="qs_compass_nw">NW</string>
+
+    <string name="qs_screen_timeout_label">Screen timeout</string>
+    <string name="qs_screen_timeout_seconds">%1$d s</string>
+    <string name="qs_screen_timeout_minutes">%1$d min</string>
+
+    <string name="qs_reboot_label">Reboot</string>
+    <string name="qs_reboot_recovery">Recovery</string>
+    <string name="qs_reboot_bootloader">Bootloader</string>
+    <string name="qs_reboot_systemui">SystemUI</string>
+    <string name="qs_reboot_hold_hint">Hold to apply</string>
 </resources>
