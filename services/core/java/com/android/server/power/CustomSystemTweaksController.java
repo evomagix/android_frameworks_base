@@ -4,6 +4,7 @@ import android.app.KeyguardManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.content.BroadcastReceiver;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -34,6 +35,7 @@ public final class CustomSystemTweaksController {
     public static final String KEY_AGGRESSIVE_DOZE = "custom_aggressive_doze";
     public static final String KEY_LOCK_POWER_MENU = "custom_lockscreen_block_power";
     public static final String KEY_POCKET_MODE = "custom_pocket_mode";
+    public static final String KEY_CLIPBOARD_AUTO_CLEAR = "custom_clipboard_auto_clear_sec";
 
     private static final long POCKET_CHECK_TIMEOUT_MS = 600L;
 
@@ -44,6 +46,18 @@ public final class CustomSystemTweaksController {
     private SensorManager mSensorManager;
     private Sensor mProximitySensor;
     private boolean mPocketCheckActive;
+    private ClipboardManager mClipboardManager;
+
+    private final Runnable mClipboardClearTask = () -> {
+        try {
+            if (mClipboardManager != null && mClipboardManager.hasPrimaryClip()) {
+                mClipboardManager.clearPrimaryClip();
+                Slog.i(TAG, "Auto-cleared clipboard for privacy");
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Clipboard auto-clear failed", t);
+        }
+    };
 
     private final Runnable mPocketTimeoutTask = this::stopPocketCheck;
 
@@ -125,6 +139,19 @@ public final class CustomSystemTweaksController {
             }
         };
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_BT_TIMEOUT), false, observer, UserHandle.USER_ALL);
+
+        mClipboardManager = mContext.getSystemService(ClipboardManager.class);
+        if (mClipboardManager != null) {
+            mClipboardManager.addPrimaryClipChangedListener(() -> {
+                mHandler.removeCallbacks(mClipboardClearTask);
+                int sec = Settings.Secure.getIntForUser(
+                        mContext.getContentResolver(), KEY_CLIPBOARD_AUTO_CLEAR, 0,
+                        UserHandle.USER_CURRENT);
+                if (sec > 0 && mClipboardManager.hasPrimaryClip()) {
+                    mHandler.postDelayed(mClipboardClearTask, sec * 1000L);
+                }
+            });
+        }
 
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_SCREEN_ON);

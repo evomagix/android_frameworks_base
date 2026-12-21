@@ -22,6 +22,8 @@ import android.media.AudioSystem
 import android.media.MediaActionSound
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.UserHandle
+import android.provider.Settings
 import com.android.internal.R
 import com.android.systemui.dagger.SysUISingleton
 import java.io.File
@@ -37,6 +39,8 @@ interface ScreenshotSoundProvider {
     fun getScreenshotSound(): MediaPlayer
 
     fun getForcedShutterSound(): MediaActionSound
+
+    fun isScreenshotSoundEnabled(): Boolean = true
 }
 
 @SysUISingleton
@@ -58,5 +62,16 @@ class ScreenshotSoundProviderImpl @Inject constructor(private val context: Conte
 
     override fun getForcedShutterSound(): MediaActionSound {
         return MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
+    }
+
+    override fun isScreenshotSoundEnabled(): Boolean {
+        return runCatching {
+            Settings.Secure.getIntForUser(
+                context.contentResolver,
+                "custom_screenshot_sound",
+                1,
+                UserHandle.USER_CURRENT,
+            ) == 1
+        }.getOrDefault(true)
     }
 }

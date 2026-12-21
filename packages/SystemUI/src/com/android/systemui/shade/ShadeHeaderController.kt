@@ -173,9 +173,12 @@ constructor(
         header.requireViewById(R.id.hover_system_icons_container)
 
     private var batteryComposeView: ComposeView? = null
+    private var dataUsageView: TextView? = null
     private var showHeaderCarrier = true
     private var showHeaderBattery = true
     private var showHeaderDate = true
+    private var showHeaderDataUsage = true
+    private var lastDataUsageRefreshMs = 0L
     private var headerSettingsObserver: ContentObserver? = null
 
     private var roundedCorners = 0
@@ -387,6 +390,8 @@ constructor(
         mShadeCarrierGroupController =
             shadeCarrierGroupControllerBuilder.setShadeCarrierGroup(mShadeCarrierGroup).build()
 
+        setupDataUsageView(fgColor)
+
         privacyIconsController.onParentVisible()
     }
 
@@ -518,6 +523,10 @@ constructor(
     private fun updateColors() {
         clock.setTextAppearance(R.style.TextAppearance_QS_Status)
         date.setTextAppearance(R.style.TextAppearance_QS_Status)
+        dataUsageView?.apply {
+            setTextAppearance(R.style.TextAppearance_QS_Status)
+            setTextColor(getFgColor())
+        }
         mShadeCarrierGroup.updateTextAppearanceAndTint(
             R.style.TextAppearance_QS_Status,
             getFgColor(),
@@ -588,6 +597,7 @@ constructor(
     private fun onShadeExpandedChanged() {
         if (qsVisible) {
             privacyIconsController.startListening()
+            refreshDataUsageAsync()
         } else {
             privacyIconsController.stopListening()
         }
@@ -728,6 +738,95 @@ constructor(
         applyHeaderElementsVisibility()
     }
 
+    private fun setupDataUsageView(fgColor: Int) {
+        if (dataUsageView != null) return
+        val density = context.resources.displayMetrics.density
+        val tv = TextView(context).apply {
+            setTextAppearance(R.style.TextAppearance_QS_Status)
+            setTextColor(fgColor)
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPaddingRelative(0, 0, (8f * density).toInt(), 0)
+            visibility = View.GONE
+            setOnClickListener {
+                activityStarter.postStartActivityDismissingKeyguard(
+                    Intent(android.provider.Settings.ACTION_DATA_USAGE_SETTINGS),
+                    0,
+                )
+            }
+        }
+        dataUsageView = tv
+        mShadeCarrierGroup.addView(
+            tv,
+            0,
+            android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    private fun refreshDataUsageAsync() {
+        val tv = dataUsageView ?: return
+        if (!showHeaderDataUsage) {
+            tv.visibility = View.GONE
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastDataUsageRefreshMs < 30_000L && tv.text.isNotEmpty()) {
+            tv.visibility = View.VISIBLE
+            return
+        }
+        lastDataUsageRefreshMs = now
+        val appCtx = context.applicationContext
+        java.util.concurrent.Executors.newSingleThreadExecutor().let { exec ->
+            exec.execute {
+                val label = queryTodayDataUsageLabel(appCtx)
+                header.post {
+                    if (showHeaderDataUsage && label != null) {
+                        tv.text = label
+                        tv.visibility = View.VISIBLE
+                    } else {
+                        tv.visibility = View.GONE
+                    }
+                }
+                exec.shutdown()
+            }
+        }
+    }
+
+    private fun queryTodayDataUsageLabel(ctx: android.content.Context): String? {
+        return runCatching {
+            val nsm = ctx.getSystemService(android.app.usage.NetworkStatsManager::class.java)
+                ?: return null
+            val cal = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val startMs = cal.timeInMillis
+            val endMs = System.currentTimeMillis()
+            var total = 0L
+            runCatching {
+                val mobile = nsm.querySummaryForDevice(
+                    android.net.ConnectivityManager.TYPE_MOBILE, null, startMs, endMs
+                )
+                if (mobile != null) total += mobile.rxBytes + mobile.txBytes
+            }
+            runCatching {
+                val wifi = nsm.querySummaryForDevice(
+                    android.net.ConnectivityManager.TYPE_WIFI, "", startMs, endMs
+                )
+                if (wifi != null) total += wifi.rxBytes + wifi.txBytes
+            }
+            val formatted = android.text.format.Formatter.formatShortFileSize(ctx, total)
+            val isEs = java.util.Locale.getDefault().language.startsWith("es")
+            if (isEs) "$formatted hoy" else "$formatted today"
+        }.getOrNull()
+    }
+
     private fun readHeaderSettings() {
         val cr = context.contentResolver
         showHeaderCarrier = runCatching {
@@ -739,6 +838,9 @@ constructor(
         showHeaderDate = runCatching {
             Settings.Secure.getIntForUser(cr, "custom_qs_header_date", 1, UserHandle.USER_CURRENT) == 1
         }.getOrDefault(true)
+        showHeaderDataUsage = runCatching {
+            Settings.Secure.getIntForUser(cr, "custom_qs_data_usage", 1, UserHandle.USER_CURRENT) == 1
+        }.getOrDefault(true)
     }
 
     private fun registerHeaderSettingsObserver() {
@@ -747,6 +849,7 @@ constructor(
             override fun onChange(selfChange: Boolean) {
                 readHeaderSettings()
                 applyHeaderElementsVisibility()
+                if (qsVisible) refreshDataUsageAsync()
             }
         }
         headerSettingsObserver = observer
@@ -755,6 +858,7 @@ constructor(
             "custom_qs_header_carrier",
             "custom_qs_header_battery",
             "custom_qs_header_date",
+            "custom_qs_data_usage",
         ).forEach { key ->
             runCatching {
                 cr.registerContentObserver(
@@ -769,7 +873,8 @@ constructor(
 
     private fun applyHeaderElementsVisibility() {
         val dateVis = if (showHeaderDate) View.VISIBLE else View.INVISIBLE
-        val carrierVis = if (showHeaderCarrier) View.VISIBLE else View.INVISIBLE
+        val showCarrierContainer = showHeaderCarrier || showHeaderDataUsage
+        val carrierVis = if (showCarrierContainer) View.VISIBLE else View.INVISIBLE
         (header as? androidx.constraintlayout.motion.widget.MotionLayout)?.let { ml ->
             listOf(QQS_HEADER_CONSTRAINT, QS_HEADER_CONSTRAINT, LARGE_SCREEN_HEADER_CONSTRAINT).forEach { setId ->
                 ml.getConstraintSet(setId)?.apply {
@@ -780,6 +885,13 @@ constructor(
         }
         date.visibility = dateVis
         mShadeCarrierGroup.visibility = carrierVis
+        for (i in 0 until mShadeCarrierGroup.childCount) {
+            val child = mShadeCarrierGroup.getChildAt(i)
+            if (child !== dataUsageView) {
+                child.alpha = if (showHeaderCarrier) 1f else 0f
+            }
+        }
+        dataUsageView?.visibility = if (showHeaderDataUsage && !dataUsageView?.text.isNullOrEmpty()) View.VISIBLE else View.GONE
         batteryComposeView?.visibility = if (showHeaderBattery) View.VISIBLE else View.GONE
 
         listOf(
@@ -790,7 +902,7 @@ constructor(
             val cs = header.getConstraintSet(stateId) ?: return@forEach
             cs.setVisibility(R.id.date, dateVis)
             cs.setVisibility(R.id.carrier_group, carrierVis)
-            if (!showHeaderCarrier) {
+            if (!showCarrierContainer) {
                 cs.setAlpha(R.id.carrier_group, 0f)
             } else if (stateId != QQS_HEADER_CONSTRAINT) {
                 cs.setAlpha(R.id.carrier_group, 1f)

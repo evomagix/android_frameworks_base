@@ -98,6 +98,7 @@ public class Clock extends TextView implements
 
     private int mAmPmStyle = AM_PM_STYLE_GONE;
     private boolean mShowSeconds;
+    private boolean mShowWeekday;
     private ContentObserver mContentObserver;
     private Handler mSecondsHandler;
 
@@ -134,10 +135,12 @@ public class Clock extends TextView implements
                 0, 0);
         try {
             mAmPmStyle = readClockAmPm(context);
+            mShowWeekday = readClockWeekday(context);
             mContentObserver = new ContentObserver(null) {
                 @Override
                 public void onChange(boolean selfChange) {
                     mAmPmStyle = readClockAmPm(context);
+                    mShowWeekday = readClockWeekday(context);
                     // Force refresh of dependent variables.
                     mContentDescriptionFormatString = "";
                     mDateTimePatternGenerator = null;
@@ -210,6 +213,9 @@ public class Clock extends TextView implements
             mContext.getContentResolver().registerContentObserver(
                     LineageSettings.System.getUriFor(LineageSettings.System.STATUS_BAR_AM_PM),
                     false, mContentObserver);
+            mContext.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_clock_weekday"),
+                    false, mContentObserver, UserHandle.USER_ALL);
             mUserTracker.addCallback(mUserChangedCallback, mContext.getMainExecutor());
             mCurrentUserId = mUserTracker.getUserId();
         }
@@ -462,12 +468,27 @@ public class Clock extends TextView implements
                     formatted.delete(magic2, magic2 + 1);
                     formatted.delete(magic1, magic1 + 1);
                 }
+                if (mShowWeekday
+                        && !(getParent() instanceof androidx.constraintlayout.motion.widget.MotionLayout)) {
+                    String day = new SimpleDateFormat("EEE", Locale.getDefault()).format(mCalendar.getTime());
+                    formatted.insert(0, day + " ");
+                }
                 return formatted;
             }
         }
 
+        if (mShowWeekday && !(getParent() instanceof androidx.constraintlayout.motion.widget.MotionLayout)) {
+            String day = new SimpleDateFormat("EEE", Locale.getDefault()).format(mCalendar.getTime());
+            return day + " " + result;
+        }
+
         return result;
 
+    }
+
+    private static boolean readClockWeekday(Context context) {
+        return android.provider.Settings.Secure.getIntForUser(
+                context.getContentResolver(), "custom_clock_weekday", 0, UserHandle.USER_CURRENT) == 1;
     }
 
     private boolean mDemoMode;

@@ -81,9 +81,22 @@ public class NotificationShadeWindowView extends WindowRootView {
     private boolean mAnimatingContentLaunch = false;
 
     private android.content.BroadcastReceiver mEdgePulseReceiver;
+    private android.content.BroadcastReceiver mCustomScreenMediaReceiver;
+    private android.database.ContentObserver mCustomLockVisualObserver;
     private long mEdgePulseStartMs = 0L;
+    private long mChargePulseStartMs = 0L;
     private int mEdgeAccentColor = 0xFF1B6EF3;
+    private int mChargeAccentColor = 0xFF38BDF8;
     private final android.graphics.Paint mEdgePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Paint mChargeWavePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private android.widget.ImageView mLockMediaArtView;
+    private android.media.session.MediaSessionManager mMediaSessionManager;
+    private android.media.session.MediaController mTrackedMediaController;
+    private android.media.session.MediaSessionManager.OnActiveSessionsChangedListener mSessionsListener;
+    private android.media.session.MediaController.Callback mMediaCallback;
+    private boolean mLockMediaArtEnabled = true;
+    private int mLockMediaArtBlurLevel = 1;
+    private boolean mChargingPulseEnabled = true;
 
     public NotificationShadeWindowView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -91,11 +104,132 @@ public class NotificationShadeWindowView extends WindowRootView {
         float density = context.getResources().getDisplayMetrics().density;
         mEdgePaint.setStyle(Paint.Style.STROKE);
         mEdgePaint.setStrokeWidth(6.0f * density);
+        mChargeWavePaint.setStyle(Paint.Style.STROKE);
+        mChargeWavePaint.setStrokeWidth(14.0f * density);
+    }
+
+    private int resolveCustomAccentColor(Context ctx) {
+        int customAccent = android.provider.Settings.Secure.getIntForUser(
+                ctx.getContentResolver(), "custom_monet_accent_color", 0,
+                android.os.UserHandle.USER_CURRENT);
+        return customAccent != 0
+                ? customAccent
+                : ctx.getColor(android.R.color.system_accent1_400);
+    }
+
+    private void readCustomLockVisualSettings() {
+        Context ctx = getContext();
+        android.content.ContentResolver cr = ctx.getContentResolver();
+        mLockMediaArtEnabled = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_lockscreen_media_art", 1, android.os.UserHandle.USER_CURRENT) == 1;
+        mLockMediaArtBlurLevel = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_lockscreen_media_art_blur", 1, android.os.UserHandle.USER_CURRENT);
+        mChargingPulseEnabled = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_charging_pulse", 1, android.os.UserHandle.USER_CURRENT) == 1;
+        applyLockMediaArtBlur();
+        updateLockMediaArt();
+    }
+
+    private void applyLockMediaArtBlur() {
+        if (mLockMediaArtView == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        float radiusDp = mLockMediaArtBlurLevel == 0 ? 18f : (mLockMediaArtBlurLevel == 2 ? 46f : 30f);
+        float radiusPx = Math.max(1f, radiusDp * density);
+        mLockMediaArtView.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
+                radiusPx, radiusPx, android.graphics.Shader.TileMode.CLAMP));
+    }
+
+    private void bindActiveMediaController(java.util.List<android.media.session.MediaController> controllers) {
+        android.media.session.MediaController next = null;
+        if (controllers != null) {
+            for (android.media.session.MediaController c : controllers) {
+                if (c == null) continue;
+                android.media.session.PlaybackState st = c.getPlaybackState();
+                if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
+                    next = c;
+                    break;
+                }
+            }
+            if (next == null && !controllers.isEmpty()) {
+                next = controllers.get(0);
+            }
+        }
+        if (mTrackedMediaController == next) {
+            updateLockMediaArt();
+            return;
+        }
+        if (mTrackedMediaController != null && mMediaCallback != null) {
+            try {
+                mTrackedMediaController.unregisterCallback(mMediaCallback);
+            } catch (Throwable ignored) { }
+        }
+        mTrackedMediaController = next;
+        if (mTrackedMediaController != null && mMediaCallback != null) {
+            try {
+                mTrackedMediaController.registerCallback(mMediaCallback);
+            } catch (Throwable ignored) { }
+        }
+        updateLockMediaArt();
+    }
+
+    private void updateLockMediaArt() {
+        if (mLockMediaArtView == null) return;
+        Context ctx = getContext();
+        android.app.KeyguardManager km = ctx.getSystemService(android.app.KeyguardManager.class);
+        android.os.PowerManager pm = ctx.getSystemService(android.os.PowerManager.class);
+        boolean lockedAndInteractive = km != null && km.isKeyguardLocked()
+                && pm != null && pm.isInteractive();
+        android.graphics.Bitmap art = null;
+        if (mLockMediaArtEnabled && lockedAndInteractive && mTrackedMediaController != null) {
+            android.media.session.PlaybackState st = mTrackedMediaController.getPlaybackState();
+            boolean playing = st != null
+                    && st.getState() == android.media.session.PlaybackState.STATE_PLAYING;
+            if (playing) {
+                android.media.MediaMetadata meta = mTrackedMediaController.getMetadata();
+                if (meta != null) {
+                    art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART);
+                    if (art == null) {
+                        art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART);
+                    }
+                    if (art == null) {
+                        art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                    }
+                }
+            }
+        }
+        if (art != null && !art.isRecycled()) {
+            mLockMediaArtView.setImageBitmap(art);
+            if (mLockMediaArtView.getVisibility() != View.VISIBLE || mLockMediaArtView.getAlpha() < 0.99f) {
+                mLockMediaArtView.animate().cancel();
+                mLockMediaArtView.setVisibility(View.VISIBLE);
+                mLockMediaArtView.animate().alpha(1f).setDuration(320L).start();
+            }
+        } else if (mLockMediaArtView.getVisibility() == View.VISIBLE) {
+            mLockMediaArtView.animate().cancel();
+            mLockMediaArtView.animate().alpha(0f).setDuration(220L).withEndAction(() -> {
+                if (mLockMediaArtView != null && mLockMediaArtView.getAlpha() <= 0.01f) {
+                    mLockMediaArtView.setVisibility(View.GONE);
+                    mLockMediaArtView.setImageDrawable(null);
+                }
+            }).start();
+        }
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (mLockMediaArtView == null) {
+            mLockMediaArtView = new android.widget.ImageView(getContext());
+            mLockMediaArtView.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            mLockMediaArtView.setClickable(false);
+            mLockMediaArtView.setFocusable(false);
+            mLockMediaArtView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            mLockMediaArtView.setColorFilter(0x80000000, android.graphics.PorterDuff.Mode.SRC_OVER);
+            mLockMediaArtView.setAlpha(0f);
+            mLockMediaArtView.setVisibility(View.GONE);
+            addView(mLockMediaArtView, 0, new LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
         if (mEdgePulseReceiver == null) {
             mEdgePulseReceiver = new android.content.BroadcastReceiver() {
                 @Override
@@ -103,12 +237,7 @@ public class NotificationShadeWindowView extends WindowRootView {
                     if (android.provider.Settings.Secure.getIntForUser(
                             ctx.getContentResolver(), "custom_edge_lighting", 1,
                             android.os.UserHandle.USER_CURRENT) == 1) {
-                        int customAccent = android.provider.Settings.Secure.getIntForUser(
-                                ctx.getContentResolver(), "custom_monet_accent_color", 0,
-                                android.os.UserHandle.USER_CURRENT);
-                        mEdgeAccentColor = customAccent != 0
-                                ? customAccent
-                                : ctx.getColor(android.R.color.system_accent1_400);
+                        mEdgeAccentColor = resolveCustomAccentColor(ctx);
                         mEdgePulseStartMs = android.os.SystemClock.uptimeMillis();
                         setWillNotDraw(false);
                         postInvalidateOnAnimation();
@@ -120,6 +249,71 @@ public class NotificationShadeWindowView extends WindowRootView {
                     new android.content.IntentFilter("org.custom.action.EDGE_LIGHTING_PULSE"),
                     Context.RECEIVER_NOT_EXPORTED);
         }
+        if (mCustomScreenMediaReceiver == null) {
+            mCustomScreenMediaReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, android.content.Intent intent) {
+                    String action = intent != null ? intent.getAction() : null;
+                    if (android.content.Intent.ACTION_POWER_CONNECTED.equals(action)) {
+                        if (mChargingPulseEnabled) {
+                            mChargeAccentColor = resolveCustomAccentColor(ctx);
+                            mChargePulseStartMs = android.os.SystemClock.uptimeMillis();
+                            setWillNotDraw(false);
+                            postInvalidateOnAnimation();
+                        }
+                    } else {
+                        post(() -> updateLockMediaArt());
+                    }
+                }
+            };
+            android.content.IntentFilter sysFilter = new android.content.IntentFilter();
+            sysFilter.addAction(android.content.Intent.ACTION_POWER_CONNECTED);
+            sysFilter.addAction(android.content.Intent.ACTION_SCREEN_ON);
+            sysFilter.addAction(android.content.Intent.ACTION_SCREEN_OFF);
+            sysFilter.addAction(android.content.Intent.ACTION_USER_PRESENT);
+            getContext().registerReceiver(mCustomScreenMediaReceiver, sysFilter);
+        }
+        if (mCustomLockVisualObserver == null) {
+            mCustomLockVisualObserver = new android.database.ContentObserver(
+                    new android.os.Handler(android.os.Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    readCustomLockVisualSettings();
+                }
+            };
+            android.content.ContentResolver cr = getContext().getContentResolver();
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_lockscreen_media_art"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_lockscreen_media_art_blur"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_charging_pulse"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+        }
+        if (mSessionsListener == null) {
+            mMediaCallback = new android.media.session.MediaController.Callback() {
+                @Override
+                public void onMetadataChanged(android.media.MediaMetadata metadata) {
+                    post(() -> updateLockMediaArt());
+                }
+                @Override
+                public void onPlaybackStateChanged(android.media.session.PlaybackState state) {
+                    post(() -> updateLockMediaArt());
+                }
+            };
+            mSessionsListener = controllers -> post(() -> bindActiveMediaController(controllers));
+            mMediaSessionManager = getContext().getSystemService(
+                    android.media.session.MediaSessionManager.class);
+            if (mMediaSessionManager != null) {
+                try {
+                    mMediaSessionManager.addOnActiveSessionsChangedListener(mSessionsListener, null);
+                    bindActiveMediaController(mMediaSessionManager.getActiveSessions(null));
+                } catch (Throwable ignored) { }
+            }
+        }
+        readCustomLockVisualSettings();
         setWillNotDraw(!DEBUG);
         if (enableViewCaptureTracing()) {
             mViewCaptureCloseable = ViewCaptureFactory.getInstance(getContext())
@@ -136,8 +330,33 @@ public class NotificationShadeWindowView extends WindowRootView {
             } catch (IllegalArgumentException ignored) { }
             mEdgePulseReceiver = null;
         }
-        if (mEdgePulseStartMs > 0L) {
+        if (mCustomScreenMediaReceiver != null) {
+            try {
+                getContext().unregisterReceiver(mCustomScreenMediaReceiver);
+            } catch (IllegalArgumentException ignored) { }
+            mCustomScreenMediaReceiver = null;
+        }
+        if (mCustomLockVisualObserver != null) {
+            try {
+                getContext().getContentResolver().unregisterContentObserver(mCustomLockVisualObserver);
+            } catch (Throwable ignored) { }
+            mCustomLockVisualObserver = null;
+        }
+        if (mTrackedMediaController != null && mMediaCallback != null) {
+            try {
+                mTrackedMediaController.unregisterCallback(mMediaCallback);
+            } catch (Throwable ignored) { }
+            mTrackedMediaController = null;
+        }
+        if (mMediaSessionManager != null && mSessionsListener != null) {
+            try {
+                mMediaSessionManager.removeOnActiveSessionsChangedListener(mSessionsListener);
+            } catch (Throwable ignored) { }
+            mSessionsListener = null;
+        }
+        if (mEdgePulseStartMs > 0L || mChargePulseStartMs > 0L) {
             mEdgePulseStartMs = 0L;
+            mChargePulseStartMs = 0L;
             setWillNotDraw(!DEBUG);
         }
         if (mViewCaptureCloseable != null) {
@@ -230,6 +449,7 @@ public class NotificationShadeWindowView extends WindowRootView {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
+        boolean keepAnimating = false;
         if (mEdgePulseStartMs > 0L) {
             long elapsed = android.os.SystemClock.uptimeMillis() - mEdgePulseStartMs;
             if (elapsed < 1600L) {
@@ -252,11 +472,41 @@ public class NotificationShadeWindowView extends WindowRootView {
                         halfStroke, halfStroke,
                         getWidth() - halfStroke, getHeight() - halfStroke,
                         cornerRadius, cornerRadius, mEdgePaint);
-                postInvalidateOnAnimation();
+                keepAnimating = true;
             } else {
                 mEdgePulseStartMs = 0L;
-                setWillNotDraw(!DEBUG);
             }
+        }
+        if (mChargePulseStartMs > 0L) {
+            long elapsed = android.os.SystemClock.uptimeMillis() - mChargePulseStartMs;
+            if (elapsed < 1300L) {
+                float t = elapsed / 1300f;
+                float eased = 1f - (1f - t) * (1f - t) * (1f - t);
+                int waveAlpha = (int) ((1f - t) * (1f - t) * 200f);
+                float cx = getWidth() * 0.5f;
+                float cy = getHeight();
+                float maxR = Math.max(getWidth(), getHeight()) * 0.65f;
+                float radius = maxR * eased;
+                mChargeWavePaint.setColor((Math.max(0, Math.min(255, waveAlpha)) << 24)
+                        | (mChargeAccentColor & 0x00FFFFFF));
+                canvas.drawCircle(cx, cy, radius, mChargeWavePaint);
+                if (t > 0.14f) {
+                    float t2 = (t - 0.14f) / 0.86f;
+                    float eased2 = 1f - (1f - t2) * (1f - t2) * (1f - t2);
+                    int alpha2 = (int) ((1f - t2) * (1f - t2) * 130f);
+                    mChargeWavePaint.setColor((Math.max(0, Math.min(255, alpha2)) << 24)
+                            | (mChargeAccentColor & 0x00FFFFFF));
+                    canvas.drawCircle(cx, cy, maxR * 0.78f * eased2, mChargeWavePaint);
+                }
+                keepAnimating = true;
+            } else {
+                mChargePulseStartMs = 0L;
+            }
+        }
+        if (keepAnimating) {
+            postInvalidateOnAnimation();
+        } else if (mEdgePulseStartMs == 0L && mChargePulseStartMs == 0L) {
+            setWillNotDraw(!DEBUG);
         }
     }
 
