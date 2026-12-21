@@ -590,18 +590,26 @@ public final class NotificationAttentionHelper {
                 boolean hasAudibleAlert = hasValidSound || hasValidVibrate;
                 shouldMuteReason = shouldMuteNotificationLocked(record, signals, hasAudibleAlert);
                 if (shouldMuteReason == MUTE_REASON_NOT_MUTED && hasAudibleAlert) {
-                    int customCooldownSec = android.provider.Settings.Secure.getIntForUser(
-                            mContext.getContentResolver(), "custom_notif_sound_cooldown_sec", 0,
-                            android.os.UserHandle.USER_CURRENT);
-                    if (customCooldownSec > 0 && shouldApplyCustomNotifCooldown(record)) {
-                        String pkg = record.getSbn().getPackageName();
-                        long nowMs = android.os.SystemClock.elapsedRealtime();
-                        Long prevMs = mCustomPkgLastAlertMs.get(pkg);
-                        if (prevMs != null && (nowMs - prevMs) < customCooldownSec * 1000L) {
-                            hasValidSound = false;
-                            hasValidVibrate = false;
-                        } else {
-                            mCustomPkgLastAlertMs.put(pkg, nowMs);
+                    boolean soundVibScreenOn = android.provider.Settings.Secure.getIntForUser(
+                            mContext.getContentResolver(), "custom_notif_sound_vib_screen_on", 1,
+                            android.os.UserHandle.USER_CURRENT) == 1;
+                    if (!soundVibScreenOn && mScreenOn && shouldApplyCustomNotifCooldown(record)) {
+                        hasValidSound = false;
+                        hasValidVibrate = false;
+                    } else {
+                        int customCooldownSec = android.provider.Settings.Secure.getIntForUser(
+                                mContext.getContentResolver(), "custom_notif_sound_cooldown_sec", 0,
+                                android.os.UserHandle.USER_CURRENT);
+                        if (customCooldownSec > 0 && shouldApplyCustomNotifCooldown(record)) {
+                            String pkg = record.getSbn().getPackageName();
+                            long nowMs = android.os.SystemClock.elapsedRealtime();
+                            Long prevMs = mCustomPkgLastAlertMs.get(pkg);
+                            if (prevMs != null && (nowMs - prevMs) < customCooldownSec * 1000L) {
+                                hasValidSound = false;
+                                hasValidVibrate = false;
+                            } else {
+                                mCustomPkgLastAlertMs.put(pkg, nowMs);
+                            }
                         }
                     }
                 }

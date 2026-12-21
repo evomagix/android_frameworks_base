@@ -129,6 +129,16 @@ constructor(
     }
 
     private fun showUnlockRippleInternal(biometricSourceType: BiometricSourceType) {
+        val rippleEnabled =
+            android.provider.Settings.Secure.getIntForUser(
+                sysuiContext.contentResolver,
+                "custom_unlock_ripple_effect",
+                1,
+                android.os.UserHandle.USER_CURRENT,
+            ) == 1
+        if (!rippleEnabled) {
+            return
+        }
         val keyguardNotShowing = !keyguardStateController.isShowing
         val unlockNotAllowed =
             !keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(biometricSourceType)

@@ -369,6 +369,12 @@ public class RotationButtonController {
 
     void setRotateSuggestionButtonState(final boolean visible, final boolean force) {
         if (mRotationButton == null) return;
+        if (visible && android.provider.Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), "custom_rotation_button", 1,
+                android.os.UserHandle.USER_CURRENT) == 0) {
+            setRotateSuggestionButtonState(false, force);
+            return;
+        }
 
         // At any point the button can become invisible because an a11y service became active.
         // Similarly, a call to make the button visible may be rejected because an a11y service is

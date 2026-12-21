@@ -75,6 +75,47 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private int mExpandAnimationWidth = -1;
     private int mExpandAnimationHeight = -1;
     private int mDrawableAlpha = 255;
+    private static volatile int sCustomShadeAlphaPct = 100;
+    private static volatile int sCustomLockAlphaPct = 100;
+    private static boolean sAlphaObserverRegistered = false;
+
+    private static void ensureAlphaObserver(Context context) {
+        if (sAlphaObserverRegistered || context == null) return;
+        sAlphaObserverRegistered = true;
+        final Context appCtx = context.getApplicationContext();
+        final Runnable refresh = () -> {
+            sCustomShadeAlphaPct = Math.max(30, Math.min(100,
+                    android.provider.Settings.Secure.getIntForUser(
+                            appCtx.getContentResolver(), "custom_notif_row_alpha", 100,
+                            android.os.UserHandle.USER_CURRENT)));
+            sCustomLockAlphaPct = Math.max(30, Math.min(100,
+                    android.provider.Settings.Secure.getIntForUser(
+                            appCtx.getContentResolver(), "custom_notif_row_alpha_lockscreen", 100,
+                            android.os.UserHandle.USER_CURRENT)));
+        };
+        refresh.run();
+        android.database.ContentObserver obs = new android.database.ContentObserver(
+                new android.os.Handler(android.os.Looper.getMainLooper())) {
+            @Override
+            public void onChange(boolean selfChange) {
+                refresh.run();
+            }
+        };
+        appCtx.getContentResolver().registerContentObserver(
+                android.provider.Settings.Secure.getUriFor("custom_notif_row_alpha"),
+                false, obs, android.os.UserHandle.USER_ALL);
+        appCtx.getContentResolver().registerContentObserver(
+                android.provider.Settings.Secure.getUriFor("custom_notif_row_alpha_lockscreen"),
+                false, obs, android.os.UserHandle.USER_ALL);
+    }
+
+    private int getEffectiveNotifAlpha() {
+        ensureAlphaObserver(mContext);
+        android.app.KeyguardManager km = mContext.getSystemService(android.app.KeyguardManager.class);
+        boolean locked = km != null && km.isKeyguardLocked();
+        int pct = locked ? sCustomLockAlphaPct : sCustomShadeAlphaPct;
+        return Math.max(0, Math.min(255, Math.round(mDrawableAlpha * (pct / 100f))));
+    }
     private final ColorStateList mLightColoredStatefulColors;
     private final ColorStateList mDarkColoredStatefulColors;
     private int mNormalColor;
@@ -128,11 +169,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
             }
 
             if (!NotificationAddXOnHoverToDismiss.isEnabled()) {
-                if (mBackgroundBlurDrawable != null) {
-                    draw(canvas, mBackgroundBlurDrawable);
-                } else {
-                    draw(canvas, mBackground);
+                Drawable target = mBackgroundBlurDrawable != null ? mBackgroundBlurDrawable : mBackground;
+                if (target != null) {
+                    target.setAlpha(getEffectiveNotifAlpha());
                 }
+                draw(canvas, target);
                 canvas.restore();
                 return;
             }
@@ -147,9 +188,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 canvas.clipPath(calculateDismissButtonCutoutPath(backgroundBounds));
             }
             if (mBackgroundBlurDrawable != null) {
+                mBackgroundBlurDrawable.setAlpha(getEffectiveNotifAlpha());
                 mBackgroundBlurDrawable.setBounds(backgroundBounds);
                 mBackgroundBlurDrawable.draw(canvas);
             } else if (mBackground != null) {
+                mBackground.setAlpha(getEffectiveNotifAlpha());
                 mBackground.setBounds(backgroundBounds);
                 mBackground.draw(canvas);
             }

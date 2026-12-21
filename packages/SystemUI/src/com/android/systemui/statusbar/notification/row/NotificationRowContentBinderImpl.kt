@@ -855,7 +855,13 @@ constructor(
                     if (reInflateFlags and FLAG_CONTENT_VIEW_HEADS_UP != 0) {
                         logger.logAsyncTaskProgress(row.loggingKey, "creating heads up remote view")
                         val isHeadsUpCompact =
-                            headsUpStyleProvider.shouldApplyCompactStyle(systemUiContext.displayId)
+                            headsUpStyleProvider.shouldApplyCompactStyle(systemUiContext.displayId) ||
+                                android.provider.Settings.Secure.getIntForUser(
+                                    systemUiContext.contentResolver,
+                                    "custom_compact_heads_up",
+                                    0,
+                                    android.os.UserHandle.USER_CURRENT,
+                                ) == 1
                         if (isHeadsUpCompact) {
                             builder.createCompactHeadsUpContentView()
                         } else {

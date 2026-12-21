@@ -102,6 +102,11 @@ public class NotificationShadeWindowView extends WindowRootView {
     private boolean mLockMediaArtEnabled = true;
     private int mLockMediaArtBlurLevel = 1;
     private boolean mChargingPulseEnabled = true;
+    private CustomPulseView mPulseView;
+    private boolean mPulseEnabled = false;
+    private int mPulseColorMode = 0;
+    private int mPulseBars = 28;
+    private boolean mPulseRounded = true;
 
     public NotificationShadeWindowView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -131,6 +136,17 @@ public class NotificationShadeWindowView extends WindowRootView {
                 cr, "custom_lockscreen_media_art_blur", 1, android.os.UserHandle.USER_CURRENT);
         mChargingPulseEnabled = android.provider.Settings.Secure.getIntForUser(
                 cr, "custom_charging_pulse", 1, android.os.UserHandle.USER_CURRENT) == 1;
+        mPulseEnabled = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_pulse_enabled", 0, android.os.UserHandle.USER_CURRENT) == 1;
+        mPulseColorMode = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_pulse_color_mode", 0, android.os.UserHandle.USER_CURRENT);
+        mPulseBars = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_pulse_bars", 28, android.os.UserHandle.USER_CURRENT);
+        mPulseRounded = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_pulse_rounded", 1, android.os.UserHandle.USER_CURRENT) == 1;
+        if (mPulseView != null) {
+            mPulseView.configure(mPulseBars, mPulseColorMode, mPulseRounded, resolveCustomAccentColor(ctx));
+        }
         applyLockMediaArtBlur();
         updateLockMediaArt();
     }
@@ -184,21 +200,25 @@ public class NotificationShadeWindowView extends WindowRootView {
         android.os.PowerManager pm = ctx.getSystemService(android.os.PowerManager.class);
         boolean lockedAndInteractive = km != null && km.isKeyguardLocked()
                 && pm != null && pm.isInteractive();
-        android.graphics.Bitmap art = null;
-        if (mLockMediaArtEnabled && lockedAndInteractive && mTrackedMediaController != null) {
+        boolean isPlaying = false;
+        if (mTrackedMediaController != null) {
             android.media.session.PlaybackState st = mTrackedMediaController.getPlaybackState();
-            boolean playing = st != null
+            isPlaying = st != null
                     && st.getState() == android.media.session.PlaybackState.STATE_PLAYING;
-            if (playing) {
-                android.media.MediaMetadata meta = mTrackedMediaController.getMetadata();
-                if (meta != null) {
-                    art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART);
-                    if (art == null) {
-                        art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART);
-                    }
-                    if (art == null) {
-                        art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-                    }
+        }
+        if (mPulseView != null) {
+            mPulseView.setActive(mPulseEnabled && lockedAndInteractive && isPlaying);
+        }
+        android.graphics.Bitmap art = null;
+        if (mLockMediaArtEnabled && lockedAndInteractive && isPlaying && mTrackedMediaController != null) {
+            android.media.MediaMetadata meta = mTrackedMediaController.getMetadata();
+            if (meta != null) {
+                art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART);
+                if (art == null) {
+                    art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART);
+                }
+                if (art == null) {
+                    art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON);
                 }
             }
         }
@@ -233,6 +253,11 @@ public class NotificationShadeWindowView extends WindowRootView {
             mLockMediaArtView.setAlpha(0f);
             mLockMediaArtView.setVisibility(View.GONE);
             addView(mLockMediaArtView, 0, new LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
+        if (mPulseView == null) {
+            mPulseView = new CustomPulseView(getContext());
+            addView(mPulseView, 1, new LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
         if (mEdgePulseReceiver == null) {
@@ -312,6 +337,18 @@ public class NotificationShadeWindowView extends WindowRootView {
             cr.registerContentObserver(
                     android.provider.Settings.Secure.getUriFor("custom_charging_pulse"),
                     false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_pulse_enabled"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_pulse_color_mode"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_pulse_bars"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_pulse_rounded"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
         }
         if (mSessionsListener == null) {
             mMediaCallback = new android.media.session.MediaController.Callback() {
@@ -374,6 +411,9 @@ public class NotificationShadeWindowView extends WindowRootView {
                 mMediaSessionManager.removeOnActiveSessionsChangedListener(mSessionsListener);
             } catch (Throwable ignored) { }
             mSessionsListener = null;
+        }
+        if (mPulseView != null) {
+            mPulseView.setActive(false);
         }
         if (mEdgePulseStartMs > 0L || mChargePulseStartMs > 0L) {
             mEdgePulseStartMs = 0L;

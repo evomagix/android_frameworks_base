@@ -327,6 +327,60 @@ public class NotificationInfo extends LinearLayout implements NotificationGuts.G
             final View settingsButton = findViewById(R.id.info);
             settingsButton.setOnClickListener(getSettingsOnClickListener());
             settingsButton.setVisibility(settingsButton.hasOnClickListeners() ? VISIBLE : GONE);
+
+            // CustomOS: Optional force-stop / kill app button in notification guts
+            final String KILL_BTN_TAG = "custom_kill_app_btn";
+            android.view.ViewGroup parent = (settingsButton != null
+                    && settingsButton.getParent() instanceof android.view.ViewGroup)
+                    ? (android.view.ViewGroup) settingsButton.getParent() : null;
+            if (parent != null) {
+                View existingKill = parent.findViewWithTag(KILL_BTN_TAG);
+                boolean killEnabled = android.provider.Settings.Secure.getIntForUser(
+                        mContext.getContentResolver(), "custom_notif_guts_kill_app", 0,
+                        UserHandle.USER_CURRENT) == 1;
+                boolean canKill = killEnabled
+                        && mPackageName != null
+                        && !"android".equals(mPackageName)
+                        && !"com.android.systemui".equals(mPackageName);
+                if (canKill) {
+                    android.widget.ImageButton killBtn;
+                    if (existingKill instanceof android.widget.ImageButton) {
+                        killBtn = (android.widget.ImageButton) existingKill;
+                    } else {
+                        killBtn = new android.widget.ImageButton(mContext);
+                        killBtn.setTag(KILL_BTN_TAG);
+                        killBtn.setBackground(null);
+                        killBtn.setImageResource(R.drawable.ic_close);
+                        killBtn.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFE57373));
+                        int pad = (int) (8 * mContext.getResources().getDisplayMetrics().density);
+                        killBtn.setPadding(pad, pad, pad, pad);
+                        android.view.ViewGroup.LayoutParams lp = settingsButton.getLayoutParams();
+                        int insertIdx = parent.indexOfChild(settingsButton);
+                        parent.addView(killBtn, Math.max(0, insertIdx),
+                                lp != null ? new android.view.ViewGroup.LayoutParams(lp.width, lp.height)
+                                        : new android.view.ViewGroup.LayoutParams(
+                                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+                    }
+                    killBtn.setVisibility(VISIBLE);
+                    killBtn.setContentDescription(mContext.getString(com.android.internal.R.string.force_close));
+                    killBtn.setOnClickListener(v -> {
+                        try {
+                            android.app.ActivityManager am =
+                                    mContext.getSystemService(android.app.ActivityManager.class);
+                            if (am != null) {
+                                am.forceStopPackageAsUser(mPackageName, UserHandle.getUserId(mAppUid));
+                            }
+                            if (mGutsContainer != null) {
+                                mGutsContainer.closeControls(v, false);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                } else if (existingKill != null) {
+                    existingKill.setVisibility(GONE);
+                }
+            }
         }
     }
 

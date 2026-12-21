@@ -82,13 +82,18 @@ constructor(
 
     private val callbacks = mutableListOf<WeakReference<Callback>>()
 
-    var micCameraAvailable = isMicCameraEnabled()
+    private var userMicCameraEnabled = readUserPrivacySetting("enable_camera_privacy_indicator")
+    private var userLocationEnabled = readUserPrivacySetting("enable_location_privacy_indicator")
+    private var userProjectionEnabled =
+        readUserPrivacySetting("enable_projection_privacy_indicator")
+
+    var micCameraAvailable = isMicCameraEnabled() && userMicCameraEnabled
         private set
 
-    var locationAvailable = locationIndicatorsEnabled()
+    var locationAvailable = locationIndicatorsEnabled() && userLocationEnabled
         private set
 
-    var mediaProjectionAvailable = isMediaProjectionEnabled()
+    var mediaProjectionAvailable = isMediaProjectionEnabled() && userProjectionEnabled
         private set
 
     private val devicePropertiesChangedListener =
@@ -96,7 +101,9 @@ constructor(
             if (DeviceConfig.NAMESPACE_PRIVACY == properties.namespace) {
                 // Running on the ui executor so can iterate on callbacks
                 if (properties.keyset.contains(MIC_CAMERA)) {
-                    micCameraAvailable = properties.getBoolean(MIC_CAMERA, DEFAULT_MIC_CAMERA)
+                    micCameraAvailable =
+                        properties.getBoolean(MIC_CAMERA, DEFAULT_MIC_CAMERA) &&
+                            userMicCameraEnabled
                     callbacks.forEach { it.get()?.onFlagMicCameraChanged(micCameraAvailable) }
                 }
 
@@ -106,7 +113,8 @@ constructor(
 
                 if (properties.keyset.contains(MEDIA_PROJECTION)) {
                     mediaProjectionAvailable =
-                        properties.getBoolean(MEDIA_PROJECTION, DEFAULT_MEDIA_PROJECTION)
+                        properties.getBoolean(MEDIA_PROJECTION, DEFAULT_MEDIA_PROJECTION) &&
+                            userProjectionEnabled
                     callbacks.forEach {
                         it.get()?.onFlagMediaProjectionChanged(mediaProjectionAvailable)
                     }
@@ -121,6 +129,78 @@ constructor(
             uiExecutor,
             devicePropertiesChangedListener,
         )
+        registerUserPrivacyObserver()
+    }
+
+    private fun readUserPrivacySetting(key: String): Boolean {
+        val app = android.app.ActivityThread.currentApplication() ?: return true
+        return try {
+            android.provider.Settings.Secure.getIntForUser(
+                app.contentResolver,
+                key,
+                1,
+                android.os.UserHandle.USER_CURRENT,
+            ) == 1
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    private fun registerUserPrivacyObserver() {
+        val app = android.app.ActivityThread.currentApplication() ?: return
+        try {
+            val cr = app.contentResolver
+            val obs =
+                object : android.database.ContentObserver(
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                ) {
+                    override fun onChange(selfChange: Boolean) {
+                        uiExecutor.execute {
+                            val newMic = readUserPrivacySetting("enable_camera_privacy_indicator")
+                            val newLoc = readUserPrivacySetting("enable_location_privacy_indicator")
+                            val newProj =
+                                readUserPrivacySetting("enable_projection_privacy_indicator")
+                            userMicCameraEnabled = newMic
+                            userLocationEnabled = newLoc
+                            userProjectionEnabled = newProj
+                            val mic = isMicCameraEnabled() && newMic
+                            if (mic != micCameraAvailable) {
+                                micCameraAvailable = mic
+                                callbacks.forEach { it.get()?.onFlagMicCameraChanged(mic) }
+                            }
+                            val loc = locationIndicatorsEnabled() && newLoc
+                            if (loc != locationAvailable) {
+                                locationAvailable = loc
+                                callbacks.forEach { it.get()?.onFlagLocationChanged(loc) }
+                            }
+                            val proj = isMediaProjectionEnabled() && newProj
+                            if (proj != mediaProjectionAvailable) {
+                                mediaProjectionAvailable = proj
+                                callbacks.forEach { it.get()?.onFlagMediaProjectionChanged(proj) }
+                            }
+                        }
+                    }
+                }
+            cr.registerContentObserver(
+                android.provider.Settings.Secure.getUriFor("enable_camera_privacy_indicator"),
+                false,
+                obs,
+                android.os.UserHandle.USER_ALL,
+            )
+            cr.registerContentObserver(
+                android.provider.Settings.Secure.getUriFor("enable_location_privacy_indicator"),
+                false,
+                obs,
+                android.os.UserHandle.USER_ALL,
+            )
+            cr.registerContentObserver(
+                android.provider.Settings.Secure.getUriFor("enable_projection_privacy_indicator"),
+                false,
+                obs,
+                android.os.UserHandle.USER_ALL,
+            )
+        } catch (_: Throwable) {
+        }
     }
 
     private fun isMicCameraEnabled(): Boolean {

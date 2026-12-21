@@ -136,15 +136,18 @@ public class Clock extends TextView implements
         try {
             mAmPmStyle = readClockAmPm(context);
             mShowWeekday = readClockWeekday(context);
+            mClockChipStyle = readClockChipStyle(context);
             mContentObserver = new ContentObserver(null) {
                 @Override
                 public void onChange(boolean selfChange) {
                     mAmPmStyle = readClockAmPm(context);
                     mShowWeekday = readClockWeekday(context);
+                    mClockChipStyle = readClockChipStyle(context);
                     // Force refresh of dependent variables.
                     mContentDescriptionFormatString = "";
                     mDateTimePatternGenerator = null;
                     context.getMainExecutor().execute(() -> {
+                        applyClockChip();
                         updateClock(true);
                     });
                 }
@@ -216,6 +219,9 @@ public class Clock extends TextView implements
             mContext.getContentResolver().registerContentObserver(
                     android.provider.Settings.Secure.getUriFor("custom_clock_weekday"),
                     false, mContentObserver, UserHandle.USER_ALL);
+            mContext.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_sb_clock_chip"),
+                    false, mContentObserver, UserHandle.USER_ALL);
             mUserTracker.addCallback(mUserChangedCallback, mContext.getMainExecutor());
             mCurrentUserId = mUserTracker.getUserId();
         }
@@ -226,6 +232,7 @@ public class Clock extends TextView implements
         mDateTimePatternGenerator = null;
 
         // Make sure we update to the current time
+        applyClockChip();
         updateClock();
         updateShowSeconds();
     }
@@ -312,9 +319,60 @@ public class Clock extends TextView implements
     }
 
     @Override
+    private int mClockChipStyle = 0;
+
+    private static int readClockChipStyle(Context context) {
+        return android.provider.Settings.Secure.getIntForUser(
+                context.getContentResolver(), "custom_sb_clock_chip", 0,
+                UserHandle.USER_CURRENT);
+    }
+
+    private void applyClockChip() {
+        float density = getResources().getDisplayMetrics().density;
+        if (mClockChipStyle == 0) {
+            setBackground(null);
+            setPaddingRelative(0, 0, 0, 0);
+            setTextColor(mNonAdaptedColor);
+            return;
+        }
+        int accent1 = 0xFF1B6EF3;
+        int accent3 = 0xFF38BDF8;
+        try {
+            accent1 = mContext.getColor(android.R.color.system_accent1_500);
+            accent3 = mContext.getColor(android.R.color.system_accent3_400);
+        } catch (Throwable ignored) {
+        }
+        android.graphics.drawable.GradientDrawable bg;
+        if (mClockChipStyle == 3) {
+            bg = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{accent1, accent3});
+            bg.setAlpha(230);
+            setTextColor(android.graphics.Color.WHITE);
+        } else if (mClockChipStyle == 2) {
+            bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(android.graphics.Color.TRANSPARENT);
+            bg.setStroke(Math.max(1, Math.round(1.3f * density)), accent1);
+            setTextColor(mNonAdaptedColor);
+        } else {
+            bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor((accent1 & 0x00FFFFFF) | 0xD8000000);
+            setTextColor(android.graphics.Color.WHITE);
+        }
+        bg.setCornerRadius(999f);
+        int hPad = Math.round(7f * density);
+        int vPad = Math.round(1.5f * density);
+        setPaddingRelative(hPad, vPad, hPad, vPad);
+        setBackground(bg);
+    }
+
     public void onDarkChanged(ArrayList<Rect> areas, float darkIntensity, int tint) {
         mNonAdaptedColor = DarkIconDispatcher.getTint(areas, this, tint);
-        setTextColor(mNonAdaptedColor);
+        if (mClockChipStyle == 1 || mClockChipStyle == 3) {
+            setTextColor(android.graphics.Color.WHITE);
+        } else {
+            setTextColor(mNonAdaptedColor);
+        }
     }
 
     // Update text color based when shade scrim changes color.

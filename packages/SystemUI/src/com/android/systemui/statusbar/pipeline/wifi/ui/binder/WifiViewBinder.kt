@@ -54,6 +54,7 @@ object WifiViewBinder {
     fun bind(view: ViewGroup, viewModel: LocationBasedWifiViewModel): ModernStatusBarViewBinding {
         val groupView = view.requireViewById<ViewGroup>(R.id.wifi_group)
         val iconView = view.requireViewById<ImageView>(R.id.wifi_signal)
+        val standardView = view.findViewById<android.widget.TextView>(R.id.wifi_standard)
         val dotView = view.requireViewById<StatusBarIconView>(R.id.status_bar_dot)
         val activityInView = view.requireViewById<ImageView>(R.id.wifi_in)
         val activityOutView = view.requireViewById<ImageView>(R.id.wifi_out)
@@ -92,12 +93,57 @@ object WifiViewBinder {
                     }
                 }
 
+                val updateWifiStandard = { isVisible: Boolean ->
+                    if (standardView != null) {
+                        val ctx = view.context
+                        val enabled =
+                            android.provider.Settings.Secure.getIntForUser(
+                                ctx.contentResolver,
+                                "custom_wifi_standard_icon",
+                                0,
+                                android.os.UserHandle.USER_CURRENT,
+                            ) == 1
+                        if (enabled && isVisible) {
+                            val wm = ctx.getSystemService(android.net.wifi.WifiManager::class.java)
+                            val std = runCatching { wm?.connectionInfo?.wifiStandard ?: 0 }.getOrDefault(0)
+                            val label =
+                                when (std) {
+                                    android.net.wifi.ScanResult.WIFI_STANDARD_11BE -> "7"
+                                    android.net.wifi.ScanResult.WIFI_STANDARD_11AX -> "6"
+                                    android.net.wifi.ScanResult.WIFI_STANDARD_11AC -> "5"
+                                    android.net.wifi.ScanResult.WIFI_STANDARD_11N -> "4"
+                                    else -> ""
+                                }
+                            standardView.text = label
+                            standardView.isVisible = label.isNotEmpty()
+                        } else {
+                            standardView.isVisible = false
+                        }
+                    }
+                }
+
+                val stdObserver =
+                    object : android.database.ContentObserver(
+                        android.os.Handler(android.os.Looper.getMainLooper())
+                    ) {
+                        override fun onChange(selfChange: Boolean) {
+                            updateWifiStandard(viewModel.wifiIcon.value is WifiIcon.Visible)
+                        }
+                    }
+                view.context.contentResolver.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_wifi_standard_icon"),
+                    false,
+                    stdObserver,
+                    android.os.UserHandle.USER_ALL,
+                )
+
                 launch {
                     viewModel.wifiIcon.collect { wifiIcon ->
                         view.isVisible = wifiIcon is WifiIcon.Visible
                         if (wifiIcon is WifiIcon.Visible) {
                             IconViewBinder.bind(wifiIcon.icon, iconView)
                         }
+                        updateWifiStandard(wifiIcon is WifiIcon.Visible)
                     }
                 }
 
@@ -105,6 +151,7 @@ object WifiViewBinder {
                     iconTint.collect { tint ->
                         val tintList = ColorStateList.valueOf(tint)
                         iconView.imageTintList = tintList
+                        standardView?.setTextColor(tint)
                         activityInView.imageTintList = tintList
                         activityOutView.imageTintList = tintList
                         dotView.setDecorColor(tint)
@@ -134,6 +181,9 @@ object WifiViewBinder {
                 try {
                     awaitCancellation()
                 } finally {
+                    runCatching {
+                        view.context.contentResolver.unregisterContentObserver(stdObserver)
+                    }
                     isCollecting = false
                 }
             }

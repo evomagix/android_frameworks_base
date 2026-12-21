@@ -572,7 +572,10 @@ public class MediaControlPanel {
         }
 
         final boolean isTurbulenceNoiseEnabled = mContext.getResources().getBoolean(
-                R.bool.config_turbulenceNoise);
+                R.bool.config_turbulenceNoise)
+                && android.provider.Settings.Secure.getIntForUser(
+                        mContext.getContentResolver(), "custom_media_turbulence", 1,
+                        android.os.UserHandle.USER_CURRENT) == 1;
 
         if (isTurbulenceNoiseEnabled && shouldPlayTurbulenceNoise()) {
             // Need to create the config here to get the correct view size and color.

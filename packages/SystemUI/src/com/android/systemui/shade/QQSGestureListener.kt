@@ -39,6 +39,7 @@ class QQSGestureListener @Inject constructor(
 ) : GestureDetector.SimpleOnGestureListener() {
 
     private var doubleTapToSleepEnabled = false
+    private var doubleTapToSleepLockscreen = false
     private val quickQsOffsetHeight: Int
 
     init {
@@ -48,11 +49,17 @@ class QQSGestureListener @Inject constructor(
                         context.contentResolver, LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE,
                         if (context.resources.getBoolean(org.lineageos.platform.internal.
                                 R.bool.config_dt2sGestureEnabledByDefault)) 1 else 0) != 0
+                doubleTapToSleepLockscreen = android.provider.Settings.Secure.getIntForUser(
+                        context.contentResolver, "custom_dt2s_lockscreen", 0,
+                        android.os.UserHandle.USER_CURRENT) == 1
             }
         }
         context.contentResolver.registerContentObserver(
                 LineageSettings.System.getUriFor(LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE),
                 false, contentObserver)
+        context.contentResolver.registerContentObserver(
+                android.provider.Settings.Secure.getUriFor("custom_dt2s_lockscreen"),
+                false, contentObserver, android.os.UserHandle.USER_ALL)
         contentObserver.onChange(true)
 
         quickQsOffsetHeight = context.resources.getDimensionPixelSize(
@@ -62,13 +69,15 @@ class QQSGestureListener @Inject constructor(
     override fun onDoubleTapEvent(e: MotionEvent): Boolean {
         // Go to sleep when double tapping the QQS status bar
         // or lockscreen (keyguard showing, but not bouncer)
+        val onStatusBar = e.getY() < quickQsOffsetHeight && doubleTapToSleepEnabled
+        val onLockscreen =
+            statusBarStateController.getState() == StatusBarState.KEYGUARD &&
+                !centralSurfaces.isBouncerShowing() &&
+                (doubleTapToSleepEnabled || doubleTapToSleepLockscreen)
         if (
             e.actionMasked == MotionEvent.ACTION_UP &&
                 !statusBarStateController.isDozing &&
-                doubleTapToSleepEnabled &&
-                (e.getY() < quickQsOffsetHeight ||
-                    statusBarStateController.getState() == StatusBarState.KEYGUARD &&
-                        !centralSurfaces.isBouncerShowing()) &&
+                (onStatusBar || onLockscreen) &&
                 !falsingManager.isFalseDoubleTap
         ) {
             powerManager.goToSleep(e.getEventTime())

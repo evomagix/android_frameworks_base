@@ -180,6 +180,29 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     private Runnable mLayoutRunnable;
     private boolean mIncreasedSize;
     private boolean mShowsConversation;
+    private static volatile boolean sColoredIconsEnabled = false;
+    private static boolean sColoredIconsObserverRegistered = false;
+
+    private static void ensureColoredIconsObserver(Context context) {
+        if (sColoredIconsObserverRegistered || context == null) return;
+        sColoredIconsObserverRegistered = true;
+        final Context appCtx = context.getApplicationContext();
+        final Runnable refresh = () -> sColoredIconsEnabled =
+                android.provider.Settings.Secure.getIntForUser(
+                        appCtx.getContentResolver(), "custom_sb_colored_icons", 0,
+                        UserHandle.USER_CURRENT) == 1;
+        refresh.run();
+        android.database.ContentObserver obs = new android.database.ContentObserver(
+                new android.os.Handler(android.os.Looper.getMainLooper())) {
+            @Override
+            public void onChange(boolean selfChange) {
+                refresh.run();
+            }
+        };
+        appCtx.getContentResolver().registerContentObserver(
+                android.provider.Settings.Secure.getUriFor("custom_sb_colored_icons"),
+                false, obs, UserHandle.USER_ALL);
+    }
     private float mDozeAmount;
     private final NotificationDozeHelper mDozer;
 
@@ -484,7 +507,19 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
      */
     private Drawable getIcon(Context sysuiContext,
             Context context, StatusBarIcon statusBarIcon) {
-        Drawable icon = loadDrawable(context, statusBarIcon);
+        ensureColoredIconsObserver(sysuiContext);
+        Drawable icon = null;
+        if (sColoredIconsEnabled && mNotification != null && mNotification.getPackageName() != null) {
+            try {
+                icon = sysuiContext.getPackageManager()
+                        .getApplicationIcon(mNotification.getPackageName());
+            } catch (Throwable ignored) {
+                icon = null;
+            }
+        }
+        if (icon == null) {
+            icon = loadDrawable(context, statusBarIcon);
+        }
 
         TypedValue typedValue = new TypedValue();
         sysuiContext.getResources().getValue(R.dimen.status_bar_icon_scale_factor,
@@ -681,7 +716,8 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     }
 
     private void updateIconColor() {
-        if (mShowsConversation) {
+        ensureColoredIconsObserver(mContext);
+        if (mShowsConversation || (sColoredIconsEnabled && mNotification != null && mDozeAmount < 0.5f)) {
             setColorFilter(null);
             return;
         }

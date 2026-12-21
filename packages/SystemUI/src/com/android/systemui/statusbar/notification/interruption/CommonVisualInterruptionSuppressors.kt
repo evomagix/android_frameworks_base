@@ -138,6 +138,7 @@ class PeekCustomSmartSuppressor(
     private val lastShownMsByPackage = HashMap<String, Long>()
     @Volatile private var cooldownMs: Long = 0L
     @Volatile private var blockInLandscape: Boolean = false
+    @Volatile private var lessBoring: Boolean = false
 
     override fun start() {
         val cr = context.contentResolver
@@ -153,6 +154,13 @@ class PeekCustomSmartSuppressor(
                 Settings.Secure.getIntForUser(
                     cr,
                     "custom_headsup_block_landscape",
+                    0,
+                    UserHandle.USER_CURRENT,
+                ) == 1
+            lessBoring =
+                Settings.Secure.getIntForUser(
+                    cr,
+                    "custom_less_boring_heads_up",
                     0,
                     UserHandle.USER_CURRENT,
                 ) == 1
@@ -175,7 +183,28 @@ class PeekCustomSmartSuppressor(
             observer,
             UserHandle.USER_ALL,
         )
+        cr.registerContentObserver(
+            Settings.Secure.getUriFor("custom_less_boring_heads_up"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
         refresh()
+    }
+
+    private fun isPriorityHeadsUp(entry: NotificationEntry): Boolean {
+        val category = entry.sbn.notification.category
+        if (category == android.app.Notification.CATEGORY_MESSAGE) return true
+        val pkg = entry.sbn.packageName ?: return false
+        val telecom = context.getSystemService(android.telecom.TelecomManager::class.java)
+        val defaultDialer = telecom?.defaultDialerPackage
+        val defaultSms = android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+        return pkg == defaultDialer ||
+            pkg == defaultSms ||
+            pkg.contains("dialer", ignoreCase = true) ||
+            pkg.contains("deskclock", ignoreCase = true) ||
+            pkg.contains("clock", ignoreCase = true) ||
+            pkg.contains("messaging", ignoreCase = true)
     }
 
     override fun shouldSuppress(entry: NotificationEntry): Boolean {
@@ -190,6 +219,10 @@ class PeekCustomSmartSuppressor(
                 category == CATEGORY_CAR_WARNING
         ) {
             return false
+        }
+
+        if (lessBoring && !isPriorityHeadsUp(entry)) {
+            return true
         }
 
         if (

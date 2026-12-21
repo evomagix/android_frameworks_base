@@ -15,6 +15,9 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
 import android.net.TetheringManager;
 import android.net.Uri;
 import android.os.Handler;
@@ -27,7 +30,9 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
+import android.telephony.TelephonyManager;
 import android.util.Slog;
+import android.view.KeyEvent;
 
 public final class CustomSystemTweaksController {
     private static final String TAG = "CustomSystemTweaks";
@@ -40,9 +45,15 @@ public final class CustomSystemTweaksController {
     public static final String KEY_POCKET_MODE = "custom_pocket_mode";
     public static final String KEY_CLIPBOARD_AUTO_CLEAR = "custom_clipboard_auto_clear_sec";
     public static final String KEY_FLIP_TO_DND = "custom_flip_to_dnd";
+    public static final String KEY_ADAPTIVE_PLAYBACK = "custom_adaptive_playback_enabled";
+    public static final String KEY_ADAPTIVE_PLAYBACK_TIMEOUT = "custom_adaptive_playback_timeout_sec";
+    public static final String KEY_FLASH_ON_CALL_MODE = "custom_flash_on_call_mode";
+    public static final String KEY_FLASH_ON_CALL_IGNORE_DND = "custom_flash_on_call_ignore_dnd";
+    public static final String KEY_FLASH_ON_CALL_RATE = "custom_flash_on_call_rate";
 
     private static final long POCKET_CHECK_TIMEOUT_MS = 600L;
     private static final long FLIP_DND_CONFIRM_MS = 1200L;
+    private static final long FLASH_MAX_DURATION_MS = 60_000L;
 
     private final Context mContext;
     private final Context mAttributedContext;
@@ -57,6 +68,25 @@ public final class CustomSystemTweaksController {
     private boolean mFlipDndActive;
     private int mFlipPrevFilter = NotificationManager.INTERRUPTION_FILTER_ALL;
     private ClipboardManager mClipboardManager;
+
+    private boolean mAdaptivePaused;
+    private final Runnable mAdaptiveResetTask = () -> mAdaptivePaused = false;
+
+    private CameraManager mCameraManager;
+    private String mRearCameraId;
+    private boolean mFlashBlinking;
+    private boolean mFlashTorchOn;
+    private long mFlashHalfPeriodMs = 250L;
+    private final Runnable mFlashBlinkTask = new Runnable() {
+        @Override
+        public void run() {
+            if (!mFlashBlinking) return;
+            mFlashTorchOn = !mFlashTorchOn;
+            setRearTorch(mFlashTorchOn);
+            mHandler.postDelayed(this, mFlashHalfPeriodMs);
+        }
+    };
+    private final Runnable mFlashStopSafetyTask = this::stopFlashOnCall;
 
     private final Runnable mFlipEnterDndTask = () -> {
         mFlipFaceDownPending = false;
@@ -224,6 +254,8 @@ public final class CustomSystemTweaksController {
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         filter.addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED);
         filter.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");
+        filter.addAction("android.media.VOLUME_CHANGED_ACTION");
+        filter.addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
 
         mContext.registerReceiver(new BroadcastReceiver() {
             @Override
@@ -249,6 +281,12 @@ public final class CustomSystemTweaksController {
                         break;
                     case "android.net.wifi.WIFI_AP_STATE_CHANGED":
                         scheduleHotspotTimeout();
+                        break;
+                    case "android.media.VOLUME_CHANGED_ACTION":
+                        handleVolumeChanged(intent);
+                        break;
+                    case TelephonyManager.ACTION_PHONE_STATE_CHANGED:
+                        handlePhoneStateChanged(intent);
                         break;
                 }
             }
@@ -424,6 +462,128 @@ public final class CustomSystemTweaksController {
                 mContext.getContentResolver(), KEY_HOTSPOT_TIMEOUT, 0, UserHandle.USER_CURRENT);
         if (mins > 0) {
             mHandler.postDelayed(mHotspotTimeoutTask, mins * 60_000L);
+        }
+    }
+
+    private void handleVolumeChanged(Intent intent) {
+        int streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
+        if (streamType != AudioManager.STREAM_MUSIC) return;
+        ContentResolver cr = mContext.getContentResolver();
+        if (Settings.Secure.getIntForUser(cr, KEY_ADAPTIVE_PLAYBACK, 0, UserHandle.USER_CURRENT) != 1) {
+            mAdaptivePaused = false;
+            mHandler.removeCallbacks(mAdaptiveResetTask);
+            return;
+        }
+        AudioManager am = mContext.getSystemService(AudioManager.class);
+        if (am == null) return;
+        int vol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1);
+        if (vol == 0) {
+            if (am.isMusicActive() && !mAdaptivePaused) {
+                dispatchMediaKey(am, KeyEvent.KEYCODE_MEDIA_PAUSE);
+                mAdaptivePaused = true;
+                int timeoutSec = Settings.Secure.getIntForUser(
+                        cr, KEY_ADAPTIVE_PLAYBACK_TIMEOUT, 30, UserHandle.USER_CURRENT);
+                mHandler.removeCallbacks(mAdaptiveResetTask);
+                if (timeoutSec > 0) {
+                    mHandler.postDelayed(mAdaptiveResetTask, timeoutSec * 1000L);
+                }
+                Slog.i(TAG, "Adaptive playback paused media (timeout=" + timeoutSec + "s)");
+            }
+        } else if (vol > 0 && mAdaptivePaused) {
+            mAdaptivePaused = false;
+            mHandler.removeCallbacks(mAdaptiveResetTask);
+            dispatchMediaKey(am, KeyEvent.KEYCODE_MEDIA_PLAY);
+            Slog.i(TAG, "Adaptive playback resumed media");
+        }
+    }
+
+    private static void dispatchMediaKey(AudioManager am, int keyCode) {
+        long now = SystemClock.uptimeMillis();
+        am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0));
+        am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0));
+    }
+
+    private void handlePhoneStateChanged(Intent intent) {
+        String state = intent.getStringExtra(TelephonyManager.EXTRA_STATE);
+        if (!TelephonyManager.EXTRA_STATE_RINGING.equals(state)) {
+            stopFlashOnCall();
+            return;
+        }
+        ContentResolver cr = mContext.getContentResolver();
+        int mode = Settings.Secure.getIntForUser(
+                cr, KEY_FLASH_ON_CALL_MODE, 0, UserHandle.USER_CURRENT);
+        if (mode == 0) return;
+
+        boolean ignoreDnd = Settings.Secure.getIntForUser(
+                cr, KEY_FLASH_ON_CALL_IGNORE_DND, 0, UserHandle.USER_CURRENT) == 1;
+        if (!ignoreDnd) {
+            NotificationManager nm = mContext.getSystemService(NotificationManager.class);
+            if (nm != null && nm.getCurrentInterruptionFilter()
+                    != NotificationManager.INTERRUPTION_FILTER_ALL) {
+                return;
+            }
+        }
+
+        AudioManager am = mContext.getSystemService(AudioManager.class);
+        int ringerMode = am != null ? am.getRingerModeInternal() : AudioManager.RINGER_MODE_NORMAL;
+        boolean match = (mode == 3)
+                || (mode == 1 && ringerMode == AudioManager.RINGER_MODE_NORMAL)
+                || (mode == 2 && ringerMode != AudioManager.RINGER_MODE_NORMAL);
+        if (!match) return;
+
+        int rateHz = Settings.Secure.getIntForUser(
+                cr, KEY_FLASH_ON_CALL_RATE, 2, UserHandle.USER_CURRENT);
+        rateHz = Math.max(1, Math.min(5, rateHz));
+        mFlashHalfPeriodMs = Math.max(100L, 500L / rateHz);
+
+        if (resolveRearCameraId() == null) return;
+        stopFlashOnCall();
+        mFlashBlinking = true;
+        mFlashTorchOn = false;
+        mHandler.post(mFlashBlinkTask);
+        mHandler.postDelayed(mFlashStopSafetyTask, FLASH_MAX_DURATION_MS);
+    }
+
+    private void stopFlashOnCall() {
+        mHandler.removeCallbacks(mFlashBlinkTask);
+        mHandler.removeCallbacks(mFlashStopSafetyTask);
+        if (mFlashBlinking || mFlashTorchOn) {
+            mFlashBlinking = false;
+            mFlashTorchOn = false;
+            setRearTorch(false);
+        }
+    }
+
+    private String resolveRearCameraId() {
+        if (mRearCameraId != null) return mRearCameraId;
+        try {
+            if (mCameraManager == null) {
+                mCameraManager = mContext.getSystemService(CameraManager.class);
+            }
+            if (mCameraManager == null) return null;
+            for (String id : mCameraManager.getCameraIdList()) {
+                CameraCharacteristics cc = mCameraManager.getCameraCharacteristics(id);
+                Boolean flash = cc.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Integer facing = cc.get(CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(flash) && facing != null
+                        && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    mRearCameraId = id;
+                    return id;
+                }
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Unable to locate rear flash camera", t);
+        }
+        return null;
+    }
+
+    private void setRearTorch(boolean enabled) {
+        try {
+            String id = resolveRearCameraId();
+            if (id != null && mCameraManager != null) {
+                mCameraManager.setTorchMode(id, enabled);
+            }
+        } catch (Throwable ignored) {
         }
     }
 }
