@@ -82,6 +82,7 @@ import com.android.systemui.biometrics.udfps.NormalizedTouchData;
 import com.android.systemui.biometrics.udfps.SinglePointerTouchProcessor;
 import com.android.systemui.biometrics.udfps.TouchProcessor;
 import com.android.systemui.biometrics.udfps.TouchProcessorResult;
+import com.android.systemui.biometrics.udfps.quicklaunch.QuickLaunchHelper;
 import com.android.systemui.biometrics.ui.view.UdfpsTouchOverlay;
 import com.android.systemui.biometrics.ui.viewmodel.DefaultUdfpsTouchOverlayViewModel;
 import com.android.systemui.biometrics.ui.viewmodel.DeviceEntryUdfpsTouchOverlayViewModel;
@@ -666,9 +667,10 @@ public class UdfpsController implements DozeReceiver, Dumpable {
             shouldPilfer = true;
         }
 
-        // Pilfer only once per gesture, don't pilfer for BP
+        // Pilfer only once per gesture, don't pilfer for BP or when Quick Launch is enabled
         if (shouldPilfer && !mPointerPilfered
-                && getBiometricSessionType() != SESSION_BIOMETRIC_PROMPT) {
+                && getBiometricSessionType() != SESSION_BIOMETRIC_PROMPT
+                && !QuickLaunchHelper.getInstance(mContext).isQuickLaunchEnabled()) {
             mInputManager.pilferPointers(
                     mOverlay.getTouchOverlay().getViewRootImpl().getInputToken());
             mPointerPilfered = true;

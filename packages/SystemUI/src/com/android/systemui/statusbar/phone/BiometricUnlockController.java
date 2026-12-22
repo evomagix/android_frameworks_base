@@ -47,6 +47,7 @@ import com.android.keyguard.KeyguardViewController;
 import com.android.keyguard.logging.BiometricUnlockLogger;
 import com.android.systemui.Dumpable;
 import com.android.systemui.biometrics.AuthController;
+import com.android.systemui.biometrics.udfps.quicklaunch.QuickLaunchController;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.dump.DumpManager;
@@ -208,6 +209,7 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
     private final Lazy<SelectedUserInteractor> mSelectedUserInteractor;
     private final KeyguardTransitionInteractor mKeyguardTransitionInteractor;
     private final Lazy<SceneInteractor> mSceneInteractor;
+    private final Lazy<QuickLaunchController> mQuickLaunchController;
     private long mLastFpFailureUptimeMillis;
     private int mNumConsecutiveFpFailures;
 
@@ -293,7 +295,7 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
 
     private final ScreenOffAnimationController mScreenOffAnimationController;
 
-    @Inject
+    @VisibleForTesting
     public BiometricUnlockController(
             DozeScrimController dozeScrimController,
             KeyguardViewMediator keyguardViewMediator,
@@ -321,6 +323,46 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
             KeyguardTransitionInteractor keyguardTransitionInteractor,
             Lazy<SecureLockDeviceInteractor> secureLockDeviceInteractor,
             Lazy<SceneInteractor> sceneInteractorLazy
+    ) {
+        this(dozeScrimController, keyguardViewMediator, notificationShadeWindowController,
+                keyguardStateController, handler, keyguardUpdateMonitor, resources,
+                keyguardBypassController, metricsLogger, dumpManager, powerManager,
+                biometricUnlockLogger, notificationMediaManager, wakefulnessLifecycle,
+                authController, statusBarStateController, sessionTracker, latencyTracker,
+                screenOffAnimationController, vibrator, systemClock, selectedUserInteractor,
+                biometricUnlockInteractor, javaAdapter, keyguardTransitionInteractor,
+                secureLockDeviceInteractor, sceneInteractorLazy, () -> null);
+    }
+
+    @Inject
+    public BiometricUnlockController(
+            DozeScrimController dozeScrimController,
+            KeyguardViewMediator keyguardViewMediator,
+            NotificationShadeWindowController notificationShadeWindowController,
+            KeyguardStateController keyguardStateController,
+            @Main Handler handler,
+            KeyguardUpdateMonitor keyguardUpdateMonitor,
+            @Main Resources resources,
+            KeyguardBypassController keyguardBypassController,
+            MetricsLogger metricsLogger, DumpManager dumpManager,
+            PowerManager powerManager,
+            BiometricUnlockLogger biometricUnlockLogger,
+            NotificationMediaManager notificationMediaManager,
+            WakefulnessLifecycle wakefulnessLifecycle,
+            AuthController authController,
+            StatusBarStateController statusBarStateController,
+            SessionTracker sessionTracker,
+            LatencyTracker latencyTracker,
+            ScreenOffAnimationController screenOffAnimationController,
+            VibratorHelper vibrator,
+            SystemClock systemClock,
+            Lazy<SelectedUserInteractor> selectedUserInteractor,
+            BiometricUnlockInteractor biometricUnlockInteractor,
+            JavaAdapter javaAdapter,
+            KeyguardTransitionInteractor keyguardTransitionInteractor,
+            Lazy<SecureLockDeviceInteractor> secureLockDeviceInteractor,
+            Lazy<SceneInteractor> sceneInteractorLazy,
+            Lazy<QuickLaunchController> quickLaunchControllerLazy
     ) {
         mPowerManager = powerManager;
         mUpdateMonitor = keyguardUpdateMonitor;
@@ -360,6 +402,7 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
                                 KeyguardState.GONE, (KeyguardState) null)),
                 this::consumeFromGoneTransitions);
         mSceneInteractor = sceneInteractorLazy;
+        mQuickLaunchController = quickLaunchControllerLazy;
         dumpManager.registerDumpable(this);
     }
 
@@ -480,6 +523,13 @@ public class BiometricUnlockController extends KeyguardUpdateMonitorCallback imp
                         + "Secure Lock Device UI.");
                 return;
             } else if (unlockWithBypassAllowed) {
+                if (biometricSourceType == BiometricSourceType.FINGERPRINT
+                        && mQuickLaunchController != null) {
+                    QuickLaunchController ql = mQuickLaunchController.get();
+                    if (ql != null) {
+                        ql.onFingerprintAuthenticated();
+                    }
+                }
                 mKeyguardViewMediator.userActivity();
                 startWakeAndUnlock(biometricSourceType, isStrongBiometric);
             } else {

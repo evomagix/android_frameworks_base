@@ -42,6 +42,7 @@ import com.android.systemui.biometrics.plugins.AuthContextPlugins
 import com.android.systemui.biometrics.udfps.BoundingBoxOverlapDetector
 import com.android.systemui.biometrics.udfps.EllipseOverlapDetector
 import com.android.systemui.biometrics.udfps.OverlapDetector
+import com.android.systemui.biometrics.udfps.quicklaunch.QuickLaunchController
 import com.android.systemui.biometrics.ui.binder.DeviceEntryUnlockTrackerViewBinder
 import com.android.systemui.biometrics.ui.binder.SideFpsOverlayViewBinder
 import com.android.systemui.camera.CameraSensorPrivacyModule
@@ -73,6 +74,12 @@ interface BiometricsModule {
     @IntoMap
     @ClassKey(AuthController::class)
     fun bindAuthControllerStartable(service: AuthController): CoreStartable
+
+    /** Starts QuickLaunchController. */
+    @Binds
+    @IntoMap
+    @ClassKey(QuickLaunchController::class)
+    fun bindQuickLaunchControllerStartable(service: QuickLaunchController): CoreStartable
 
     /** Listen to config changes for AuthController. */
     @Binds
