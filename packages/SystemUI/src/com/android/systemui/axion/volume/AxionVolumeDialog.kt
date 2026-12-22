@@ -27,10 +27,15 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentDialog
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -48,6 +53,8 @@ import androidx.compose.runtime.setValue
 import com.android.systemui.axion.volume.ui.viewmodel.VisibilityState
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.res.R
+import com.android.systemui.volume.readVolumePanelVerticalBias
+import com.android.systemui.volume.volumePanelVerticalBias
 import javax.inject.Inject
 
 class AxionVolumeDialog @Inject constructor(
@@ -141,12 +148,27 @@ class AxionVolumeDialog @Inject constructor(
 
             repeatWhenAttached {
                 setContent {
+                    val biasFlow = remember(context) { context.volumePanelVerticalBias() }
+                    val rawBias by biasFlow.collectAsState(
+                        initial = remember(context) { context.readVolumePanelVerticalBias() }
+                    )
+                    val animatedBias by animateFloatAsState(
+                        targetValue = rawBias,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "VolumePanelVerticalBias",
+                    )
                     PlatformTheme {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(12.dp),
-                            contentAlignment = if (isLeftSide) Alignment.CenterStart else Alignment.CenterEnd
+                            contentAlignment = BiasAlignment(
+                                horizontalBias = if (isLeftSide) -1f else 1f,
+                                verticalBias = animatedBias * 2f - 1f,
+                            )
                         ) {
                             Box(
                                 modifier = Modifier.onGloballyPositioned { coords ->

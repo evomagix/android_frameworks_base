@@ -483,6 +483,7 @@ public final class NotificationPanelViewController implements
     private final int mDisplayId;
     private boolean mDoubleTapToSleepEnabled;
     private GestureDetector mDoubleTapGesture;
+    private boolean mTouchStartedOnLockscreenMedia;
 
     private final KeyguardIndicationController mKeyguardIndicationController;
     private int mHeadsUpInset;
@@ -4045,7 +4046,20 @@ public final class NotificationPanelViewController implements
                 return false;
             }
 
-            if (mDoubleTapToSleepEnabled && !mPulsing && !mDozing) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                mTouchStartedOnLockscreenMedia = mBarState == StatusBarState.KEYGUARD
+                        && mKeyguardMediaController.isWithinMediaViewBounds(
+                                (int) event.getRawX(), (int) event.getRawY());
+                if (mTouchStartedOnLockscreenMedia) {
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    mDoubleTapGesture.onTouchEvent(cancel);
+                    cancel.recycle();
+                }
+            }
+
+            if (!mTouchStartedOnLockscreenMedia
+                    && mDoubleTapToSleepEnabled && !mPulsing && !mDozing) {
                 mDoubleTapGesture.onTouchEvent(event);
             }
 

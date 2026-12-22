@@ -259,13 +259,16 @@ public class DozeMachine {
         mQueuedRequests.add(requestedState);
         if (runNow) {
             mWakeLock.acquire(REASON_CHANGE_STATE);
-            for (int i = 0; i < mQueuedRequests.size(); i++) {
-                // Transitions in Parts can call back into requestState, which will
-                // cause mQueuedRequests to grow.
-                transitionTo(mQueuedRequests.get(i), pulseReason);
+            try {
+                for (int i = 0; i < mQueuedRequests.size(); i++) {
+                    // Transitions in Parts can call back into requestState, which will
+                    // cause mQueuedRequests to grow.
+                    transitionTo(mQueuedRequests.get(i), pulseReason);
+                }
+            } finally {
+                mQueuedRequests.clear();
+                mWakeLock.release(REASON_CHANGE_STATE);
             }
-            mQueuedRequests.clear();
-            mWakeLock.release(REASON_CHANGE_STATE);
         }
     }
 
@@ -456,6 +459,10 @@ public class DozeMachine {
                 } else if (state != State.INITIALIZED && (wakefulness == WAKEFULNESS_AWAKE
                         || wakefulness == WAKEFULNESS_WAKING)) {
                     nextState = State.FINISH;
+                } else if (state == State.DOZE_PULSE_DONE && mDozeHost.isBiometricWakeAndUnlock()) {
+                    // Biometric unlock can end the pulse before wakeUp() updates wakefulness.
+                    // Keep the current display state until the dream stops on wake.
+                    return;
                 } else if (mDockManager.isDocked()) {
                     nextState = mDockManager.isHidden() ? State.DOZE : State.DOZE_AOD_DOCKED;
                 } else if (mAmbientDisplayConfig.alwaysOnEnabled(mUserTracker.getUserId())) {
