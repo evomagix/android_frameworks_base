@@ -37,6 +37,9 @@ data class EventBehavior(
 
 sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<IslandEvent> {
 
+    open val ownerPackage: String?
+        get() = null
+
     open val behavior: EventBehavior
         get() = DEFAULT_BEHAVIOR
 
@@ -75,6 +78,8 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val appIcon: Drawable? = null,
         val packageName: String = "",
     ) : IslandEvent(priority = MEDIA_PLAYING_PRIORITY, id = "media") {
+        override val ownerPackage: String?
+            get() = packageName.takeIf { it.isNotEmpty() }
         override val priority: Int
             get() = if (isPlaying) MEDIA_PLAYING_PRIORITY else MEDIA_PAUSED_PRIORITY
         override fun withoutDrawables() = copy(albumArt = null, appIcon = null)
@@ -170,6 +175,8 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val progress: Float = -1f,
         val isIndeterminate: Boolean = false,
     ) : IslandEvent(priority = 72, id = "promoted_${sbn.key}") {
+        override val ownerPackage: String?
+            get() = sbn.packageName
         override fun withoutDrawables() = copy(appIcon = null)
     }
 
@@ -188,6 +195,8 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val sbn: StatusBarNotification? = null,
         val appIcon: Drawable? = null,
     ) : IslandEvent(priority = 73, id = "sports_$key") {
+        override val ownerPackage: String?
+            get() = sbn?.packageName
         override fun withoutDrawables() = copy(team1Icon = null, team2Icon = null, appIcon = null)
     }
 
@@ -201,6 +210,8 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val appIcon: Drawable? = null,
         val actions: List<NotificationAction> = emptyList(),
     ) : IslandEvent(priority = 42, id = "now_playing") {
+        override val ownerPackage: String?
+            get() = sbn?.packageName
         override fun withoutDrawables() = copy(appIcon = null)
     }
 
@@ -304,6 +315,8 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val callStartTimeMs: Long = System.currentTimeMillis(),
         val actions: List<NotificationAction> = emptyList(),
     ) : IslandEvent(priority = 100, id = "call_${sbn.key}") {
+        override val ownerPackage: String?
+            get() = sbn.packageName
         override fun withoutDrawables() = copy(appIcon = null, callerPhoto = null)
     }
 
@@ -329,6 +342,8 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
         val callStartTimeMs: Long = 0L,
         val createdAt: Long = System.currentTimeMillis(),
     ) : IslandEvent(priority = NOTIFICATION_STALE_PRIORITY, id = "notification_${sbn.key}") {
+        override val ownerPackage: String?
+            get() = sbn.packageName
         override val priority: Int
             get() =
                 if (System.currentTimeMillis() - createdAt < NOTIFICATION_DECAY_MS)

@@ -52,6 +52,10 @@
     <string name="ax_dynamic_bar_vibrate">Vibración</string>
     <string name="ax_dynamic_bar_ring">Sonido</string>
     <string name="ax_dynamic_bar_charging">Cargando</string>
+    <string name="dynamic_island_charging_current">Corriente</string>
+    <string name="dynamic_island_charging_power">Potencia</string>
+    <string name="dynamic_island_charging_voltage">Voltaje</string>
+    <string name="dynamic_island_charging_temperature">Temperatura</string>
     <string name="ax_dynamic_bar_wireless">Inalámbrica</string>
     <string name="ax_dynamic_bar_saver">Ahorro</string>
     <string name="ax_dynamic_bar_music">Música</string>

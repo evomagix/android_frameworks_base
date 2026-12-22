@@ -213,7 +213,7 @@ internal fun ExpandedEventContent(
         is IslandEvent.Media -> MediaCard(event, interactor)
         is IslandEvent.Bluetooth -> BluetoothExpanded(event, interactor)
         is IslandEvent.Hotspot -> HotspotExpanded(event)
-        is IslandEvent.Charging -> ChargingExpanded(event)
+        is IslandEvent.Charging -> ChargingExpanded(event, interactor)
         is IslandEvent.Alarm -> AlarmExpanded(event, interactor)
         is IslandEvent.Timer -> TimerExpanded(event, interactor)
         is IslandEvent.Stopwatch -> StopwatchExpanded(event, interactor)

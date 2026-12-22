@@ -408,7 +408,8 @@ private fun OverlayContent(viewModel: AxDynamicBarChipViewModel, topInsetPx: Int
                                 }
 
                                 if (!change.pressed) {
-                                    if (!downConsumed && !change.isConsumed && !hasExceededSlop) {
+                                    val isSwipeUp = dy < -(slop * 2f) && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.5f
+                                    if (isSwipeUp || (!downConsumed && !change.isConsumed && !hasExceededSlop)) {
                                         change.consume()
                                         viewModel.statusBarExpansion.collapse()
                                     }

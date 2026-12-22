@@ -12,6 +12,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.PersistableBundle
@@ -20,6 +21,7 @@ import android.os.UserHandle
 import android.util.Log
 import android.util.Size
 import androidx.core.content.FileProvider
+import com.android.systemui.axdynamicbar.model.ChargerReadings
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
@@ -37,11 +39,16 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -86,6 +93,25 @@ constructor(
 
     private val _chargingEvent = MutableStateFlow<IslandEvent.Charging?>(null)
     val chargingEvent: StateFlow<IslandEvent.Charging?> = _chargingEvent.asStateFlow()
+
+    val chargerReadings: StateFlow<ChargerReadings?> =
+        flow {
+            val manager = context.getSystemService(BatteryManager::class.java)
+            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            while (true) {
+                val battery = context.registerReceiver(null, filter)
+                emit(
+                    ChargerReadings.fromBattery(
+                        current = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW),
+                        voltage = battery?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0),
+                        temperature = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0),
+                    )
+                )
+                delay(1000L)
+            }
+        }
+            .flowOn(backgroundDispatcher)
+            .stateIn(applicationScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
 
     private val _ringerEvent = MutableStateFlow<IslandEvent.RingerMode?>(null)
     val ringerEvent: StateFlow<IslandEvent.RingerMode?> = _ringerEvent.asStateFlow()
