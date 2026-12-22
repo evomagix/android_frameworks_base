@@ -46,6 +46,15 @@ class InstallViewModel(application: Application, val repository: InstallReposito
     val currentInstallStage: MutableLiveData<InstallStage>
         get() = _currentInstallStage
 
+    private val _deleteApkAfterInstall = MutableLiveData(false)
+    val deleteApkAfterInstall: LiveData<Boolean>
+        get() = _deleteApkAfterInstall
+
+    fun setDeleteApkAfterInstall(delete: Boolean) {
+        _deleteApkAfterInstall.value = delete
+        repository.deleteApkAfterInstall = delete
+    }
+
     var isPreprocessed: Boolean = false
         private set
 

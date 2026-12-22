@@ -5566,6 +5566,35 @@ public final class Settings {
         public static final String SCREEN_OFF_TIMEOUT = "screen_off_timeout";
 
         /**
+         * The amount of time in milliseconds before the lock screen display times out.
+         * If unset or non-positive, SystemUI uses the device's configured default.
+         * @hide
+         */
+        public static final String LOCKSCREEN_DISPLAY_TIMEOUT = "lockscreen_display_timeout";
+
+        /** @hide */
+        public static final String MAX_CALL_VOLUME = "max_call_volume";
+        /** @hide */
+        public static final String DEFAULT_MAX_CALL_VOLUME = "default_max_call_volume";
+        /** @hide */
+        public static final String MAX_MUSIC_VOLUME = "max_music_volume";
+        /** @hide */
+        public static final String DEFAULT_MAX_MUSIC_VOLUME = "default_max_music_volume";
+        /** @hide */
+        public static final String MAX_ALARM_VOLUME = "max_alarm_volume";
+        /** @hide */
+        public static final String DEFAULT_MAX_ALARM_VOLUME = "default_max_alarm_volume";
+        /** @hide */
+        public static final String MAX_RING_VOLUME = "max_ring_volume";
+        /** @hide */
+        public static final String DEFAULT_MAX_RING_VOLUME = "default_max_ring_volume";
+        /** @hide */
+        public static final String MAX_NOTIFICATION_VOLUME = "max_notification_volume";
+        /** @hide */
+        public static final String DEFAULT_MAX_NOTIFICATION_VOLUME =
+                "default_max_notification_volume";
+
+        /**
          * The screen backlight brightness between 1 (minimum) and 255 (maximum).
          *
          * Use {@link android.view.WindowManager.LayoutParams#screenBrightness} to set the screen
@@ -10963,6 +10992,21 @@ public final class Settings {
         @SystemApi
         @Readable
         public static final String DOZE_ALWAYS_ON = "doze_always_on";
+
+        /**
+         * Indicates whether doze should show only the fingerprint icon.
+         * @hide
+         */
+        @Readable
+        public static final String DOZE_FP_ONLY = "doze_fp_only";
+
+        /**
+         * Whether pickup gestures that show ambient display should show only the fingerprint icon.
+         * @hide
+         */
+        @Readable
+        public static final String DOZE_PICK_UP_GESTURE_AMBIENT_FP_ONLY =
+                "doze_pick_up_gesture_ambient_fp_only";
 
         /**
          * Indicates whether ambient wallpaper is visible with AOD.

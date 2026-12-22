@@ -223,6 +223,12 @@ public class AudioManager {
     public static final String VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION";
 
     /**
+     * @hide Broadcast intent when the max volume for a particular stream type changes.
+     */
+    @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)
+    public static final String ACTION_MAX_CHANGED = "android.media.MAX_CHANGED_ACTION";
+
+    /**
      * @hide Broadcast intent when the volume for a particular stream type changes.
      * Includes the stream, the new volume and previous volumes.
      * Notes:

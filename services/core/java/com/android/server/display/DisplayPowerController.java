@@ -2379,6 +2379,17 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
             case 3: return ColorFade.MODE_BLACKHOLE;
             case 4: return ColorFade.MODE_SHUTTER;
             case 5: return ColorFade.MODE_PORTAL;
+            case 6: return ColorFade.MODE_IRIS;
+            case 7: return ColorFade.MODE_DESATURATE;
+            case 8: return ColorFade.MODE_BURN;
+            case 9: return ColorFade.MODE_PARTICLE;
+            case 10: return ColorFade.MODE_SHATTER;
+            case 11: return ColorFade.MODE_NEON;
+            case 12: return ColorFade.MODE_HALFTONE;
+            case 13: return ColorFade.MODE_FLASH;
+            case 14: return ColorFade.MODE_THERMAL;
+            case 15: return ColorFade.MODE_PEEL;
+            case 16: return ColorFade.MODE_RIPPLE;
             default: return mColorFadeFadesConfig ? ColorFade.MODE_FADE : ColorFade.MODE_COOL_DOWN;
         }
     }

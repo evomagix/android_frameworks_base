@@ -130,4 +130,5 @@
     <string name="unarchive_clear_storage_button" msgid="1549537154535608744">"Borrar almacenamiento"</string>
     <string name="unarchive_settings_button" msgid="3504171760009177425">"Ajustes"</string>
     <string name="close" msgid="5214897374055647996">"Cerrar"</string>
+    <string name="installer_delete_apk_after_install">"Eliminar APK tras instalar"</string>
 </resources>

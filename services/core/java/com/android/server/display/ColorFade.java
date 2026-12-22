@@ -145,6 +145,38 @@ final class ColorFade {
     public static final int MODE_BLACKHOLE = 5;
     public static final int MODE_SHUTTER = 6;
     public static final int MODE_PORTAL = 7;
+    public static final int MODE_IRIS = 8;
+    public static final int MODE_DESATURATE = 9;
+    public static final int MODE_BURN = 10;
+    public static final int MODE_PARTICLE = 11;
+    public static final int MODE_SHATTER = 12;
+    public static final int MODE_NEON = 13;
+    public static final int MODE_HALFTONE = 14;
+    public static final int MODE_FLASH = 15;
+    public static final int MODE_THERMAL = 16;
+    public static final int MODE_PEEL = 17;
+    public static final int MODE_RIPPLE = 18;
+
+    private ElectronBeam mElectronBeam;
+    private boolean mUsingElectronBeam;
+
+    private static int toElectronBeamMode(int mode) {
+        switch (mode) {
+            case MODE_BLACKHOLE: return ScreenStateAnimator.MODE_BLACKHOLE;
+            case MODE_IRIS: return ScreenStateAnimator.MODE_IRIS;
+            case MODE_DESATURATE: return ScreenStateAnimator.MODE_DESATURATE;
+            case MODE_BURN: return ScreenStateAnimator.MODE_BURN;
+            case MODE_PARTICLE: return ScreenStateAnimator.MODE_PARTICLE;
+            case MODE_SHATTER: return ScreenStateAnimator.MODE_SHATTER;
+            case MODE_NEON: return ScreenStateAnimator.MODE_NEON;
+            case MODE_HALFTONE: return ScreenStateAnimator.MODE_HALFTONE;
+            case MODE_FLASH: return ScreenStateAnimator.MODE_FLASH;
+            case MODE_THERMAL: return ScreenStateAnimator.MODE_THERMAL;
+            case MODE_PEEL: return ScreenStateAnimator.MODE_PEEL;
+            case MODE_RIPPLE: return ScreenStateAnimator.MODE_RIPPLE;
+            default: return -1;
+        }
+    }
 
     public ColorFade(int displayId) {
         this(displayId, LocalServices.getService(DisplayManagerInternal.class));
@@ -169,6 +201,24 @@ final class ColorFade {
         }
 
         mMode = mode;
+
+        final int beamMode = toElectronBeamMode(mode);
+        if (beamMode >= 0) {
+            if (mPrepared) {
+                dismissResources();
+                destroySurface();
+                mPrepared = false;
+            }
+            if (mElectronBeam == null) {
+                mElectronBeam = new ElectronBeam(mDisplayId, mDisplayManagerInternal);
+            }
+            mUsingElectronBeam = true;
+            return mElectronBeam.prepare(context, beamMode);
+        }
+        if (mUsingElectronBeam && mElectronBeam != null) {
+            mElectronBeam.dismiss();
+            mUsingElectronBeam = false;
+        }
 
         DisplayInfo displayInfo = mDisplayManagerInternal.getDisplayInfo(mDisplayId);
         if (displayInfo == null) {
@@ -384,6 +434,10 @@ final class ColorFade {
         if (DEBUG) {
             Slog.d(TAG, "dismissResources");
         }
+        if (mUsingElectronBeam && mElectronBeam != null) {
+            mElectronBeam.dismissResources();
+            return;
+        }
 
         if (mCreatedResources) {
             attachEglContext();
@@ -413,6 +467,11 @@ final class ColorFade {
         if (DEBUG) {
             Slog.d(TAG, "dismiss");
         }
+        if (mUsingElectronBeam && mElectronBeam != null) {
+            mElectronBeam.dismiss();
+            mUsingElectronBeam = false;
+            return;
+        }
 
         if (mPrepared) {
             dismissResources();
@@ -430,6 +489,11 @@ final class ColorFade {
     public void destroy() {
         if (DEBUG) {
             Slog.d(TAG, "destroy");
+        }
+        if (mElectronBeam != null) {
+            mElectronBeam.destroy();
+            mElectronBeam = null;
+            mUsingElectronBeam = false;
         }
         if (mPrepared) {
             if (mCreatedResources) {
@@ -458,6 +522,9 @@ final class ColorFade {
     public boolean draw(float level) {
         if (DEBUG) {
             Slog.d(TAG, "drawFrame: level=" + level);
+        }
+        if (mUsingElectronBeam && mElectronBeam != null) {
+            return mElectronBeam.draw(level);
         }
 
         if (!mPrepared) {

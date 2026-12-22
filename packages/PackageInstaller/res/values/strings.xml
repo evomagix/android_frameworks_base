@@ -364,4 +364,7 @@
     <!-- Dialog action to close a dialog. [CHAR LIMIT=30] -->
     <string name="close">Close</string>
 
+    <!-- Checkbox label to delete the source APK after installation succeeds. -->
+    <string name="installer_delete_apk_after_install">Delete APK after installing</string>
+
 </resources>
