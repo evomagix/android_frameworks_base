@@ -17,14 +17,18 @@
 package com.android.systemui.keyguard.ui.view.layout.sections
 
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.ColorStateList
 import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -35,11 +39,13 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.provider.AlarmClock
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -55,6 +61,8 @@ import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteract
 import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardSmartspaceViewModel
+import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
@@ -81,6 +89,8 @@ constructor(
     private val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
     private val dynamicBar: AxDynamicBarInteractor,
     private val blueprintInteractor: Lazy<KeyguardBlueprintInteractor>,
+    private val activityStarter: ActivityStarter,
+    private val falsingManager: Lazy<FalsingManager>,
 ) : KeyguardSection() {
 
     companion object {
@@ -128,7 +138,8 @@ constructor(
                 AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED,
                 Intent.ACTION_TIME_CHANGED,
                 Intent.ACTION_TIMEZONE_CHANGED -> updateAlarm()
-                AudioManager.RINGER_MODE_CHANGED_ACTION -> updateRinger()
+                AudioManager.RINGER_MODE_CHANGED_ACTION,
+                AudioManager.INTERNAL_RINGER_MODE_CHANGED_ACTION -> updateRinger()
                 WifiManager.WIFI_STATE_CHANGED_ACTION -> updateConnectivity()
             }
         }
@@ -171,29 +182,40 @@ constructor(
     private fun Int.dp(): Int =
         (this * context.resources.displayMetrics.density + 0.5f).toInt()
 
-    private fun createCapsuleDrawable(active: Boolean = true): GradientDrawable {
-        return GradientDrawable().apply {
+    private fun createCapsuleDrawable(active: Boolean = true): Drawable {
+        val content = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 20.dp().toFloat()
-            setColor(if (active) Color.argb(52, 255, 255, 255) else Color.argb(24, 255, 255, 255))
+            setColor(if (active) Color.argb(56, 255, 255, 255) else Color.argb(26, 255, 255, 255))
             setStroke(
                 1.dp(),
-                if (active) Color.argb(82, 255, 255, 255) else Color.argb(42, 255, 255, 255),
+                if (active) Color.argb(86, 255, 255, 255) else Color.argb(44, 255, 255, 255),
             )
         }
+        val mask = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 20.dp().toFloat()
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(
+            ColorStateList.valueOf(Color.argb(96, 255, 255, 255)),
+            content,
+            mask,
+        )
     }
 
     private fun buildCapsuleView(endMarginDp: Int = 8): TextView {
         return TextView(context).apply {
             background = createCapsuleDrawable(active = true)
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(11.dp(), 5.dp(), 11.dp(), 5.dp())
-            compoundDrawablePadding = 5.dp()
-            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12.dp(), 6.dp(), 12.dp(), 6.dp())
+            gravity = Gravity.CENTER
             maxLines = 1
-            setShadowLayer(2f, 0f, 1f, Color.argb(80, 0, 0, 0))
+            isClickable = true
+            isFocusable = true
+            setShadowLayer(2f, 0f, 1f, Color.argb(85, 0, 0, 0))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -203,17 +225,75 @@ constructor(
         }
     }
 
-    private fun setCapsuleStyle(chip: TextView?, iconRes: Int, label: CharSequence, active: Boolean) {
+    private fun setCapsuleStyle(chip: TextView?, emoji: String, label: CharSequence, active: Boolean) {
         chip ?: return
-        val iconSize = 14.dp()
-        val drawable = context.getDrawable(iconRes)?.mutate()?.apply {
-            setBounds(0, 0, iconSize, iconSize)
-            setTint(if (active) Color.WHITE else Color.argb(165, 255, 255, 255))
-        }
-        chip.setCompoundDrawablesRelative(drawable, null, null, null)
+        chip.setCompoundDrawablesRelative(null, null, null, null)
         chip.setTextColor(if (active) Color.WHITE else Color.argb(175, 255, 255, 255))
         chip.background = createCapsuleDrawable(active)
-        chip.text = label
+        chip.text = "$emoji $label"
+    }
+
+    private fun isToggleBlockedOnLockscreen(): Boolean {
+        val blocked = runCatching {
+            Settings.Secure.getIntForUser(
+                context.contentResolver,
+                "custom_lockscreen_block_qs",
+                0,
+                UserHandle.USER_CURRENT,
+            ) == 1
+        }.getOrDefault(false)
+        if (!blocked) return false
+        val km = context.getSystemService(KeyguardManager::class.java)
+        return km != null && km.isKeyguardSecure && km.isKeyguardLocked
+    }
+
+    private fun onCapsuleTap(view: View, action: () -> Unit) {
+        if (falsingManager.get().isFalseTap(FalsingManager.LOW_PENALTY)) return
+        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        action()
+    }
+
+    private fun launchDismissingKeyguard(intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        activityStarter.postStartActivityDismissingKeyguard(intent, /* delay= */ 0)
+    }
+
+    private fun toggleWifi() {
+        if (isToggleBlockedOnLockscreen()) {
+            launchDismissingKeyguard(Intent(Settings.ACTION_WIFI_SETTINGS))
+            return
+        }
+        val wm = context.getSystemService(WifiManager::class.java) ?: return
+        val enabled = runCatching { wm.isWifiEnabled }.getOrDefault(false)
+        runCatching {
+            @Suppress("DEPRECATION")
+            wm.isWifiEnabled = !enabled
+        }
+        mainHandler.postDelayed({ updateConnectivity() }, 200L)
+    }
+
+    private fun toggleMobileData() {
+        if (isToggleBlockedOnLockscreen()) {
+            launchDismissingKeyguard(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS))
+            return
+        }
+        val tm = context.getSystemService(TelephonyManager::class.java) ?: return
+        val enabled = runCatching { tm.isDataEnabled }.getOrDefault(false)
+        runCatching { tm.isDataEnabled = !enabled }
+        mainHandler.postDelayed({ updateConnectivity() }, 200L)
+    }
+
+    private fun cycleRingerMode() {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return
+        val nextMode = when (audio.ringerModeInternal) {
+            AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
+            AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
+            else -> AudioManager.RINGER_MODE_NORMAL
+        }
+        runCatching {
+            audio.ringerModeInternal = nextMode
+            updateRinger()
+        }
     }
 
     override fun addViews(constraintLayout: ConstraintLayout) {
@@ -226,11 +306,44 @@ constructor(
             clipToPadding = false
         }
 
-        batteryChip = buildCapsuleView(endMarginDp = 7).also { row.addView(it) }
-        wifiChip = buildCapsuleView(endMarginDp = 7).also { row.addView(it) }
-        mobileChip = buildCapsuleView(endMarginDp = 7).also { row.addView(it) }
-        alarmChip = buildCapsuleView(endMarginDp = 7).also { row.addView(it) }
-        ringerChip = buildCapsuleView(endMarginDp = 0).also { row.addView(it) }
+        batteryChip = buildCapsuleView(endMarginDp = 7).apply {
+            setOnClickListener { v ->
+                onCapsuleTap(v) { launchDismissingKeyguard(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
+            }
+        }.also { row.addView(it) }
+
+        wifiChip = buildCapsuleView(endMarginDp = 7).apply {
+            setOnClickListener { v -> onCapsuleTap(v) { toggleWifi() } }
+            setOnLongClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                launchDismissingKeyguard(Intent(Settings.ACTION_WIFI_SETTINGS))
+                true
+            }
+        }.also { row.addView(it) }
+
+        mobileChip = buildCapsuleView(endMarginDp = 7).apply {
+            setOnClickListener { v -> onCapsuleTap(v) { toggleMobileData() } }
+            setOnLongClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                launchDismissingKeyguard(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS))
+                true
+            }
+        }.also { row.addView(it) }
+
+        alarmChip = buildCapsuleView(endMarginDp = 7).apply {
+            setOnClickListener { v ->
+                onCapsuleTap(v) { launchDismissingKeyguard(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+            }
+        }.also { row.addView(it) }
+
+        ringerChip = buildCapsuleView(endMarginDp = 0).apply {
+            setOnClickListener { v -> onCapsuleTap(v) { cycleRingerMode() } }
+            setOnLongClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                launchDismissingKeyguard(Intent(Settings.ACTION_SOUND_SETTINGS))
+                true
+            }
+        }.also { row.addView(it) }
 
         val scroller = HorizontalScrollView(context).apply {
             id = R.id.ios_keyguard_capsules_view
@@ -258,6 +371,7 @@ constructor(
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
                 addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                addAction(AudioManager.INTERNAL_RINGER_MODE_CHANGED_ACTION)
                 addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
             }
             val stickyBattery = context.registerReceiver(stateReceiver, filter, Context.RECEIVER_EXPORTED)
@@ -302,6 +416,10 @@ constructor(
             }.distinctUntilChanged().collect { visible ->
                 scroller.animate().cancel()
                 val targetAlpha = if (visible) 1f else 0f
+                listOf(batteryChip, wifiChip, mobileChip, alarmChip, ringerChip).forEach { chip ->
+                    chip?.isEnabled = visible
+                    chip?.isClickable = visible
+                }
                 scroller.animate().alpha(targetAlpha).setDuration(if (visible) 180L else 120L).start()
             }
         }
@@ -318,8 +436,8 @@ constructor(
         val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 100
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
-        val icon = if (charging) R.drawable.ic_kg_capsule_charging else R.drawable.ic_kg_capsule_battery
-        setCapsuleStyle(batteryChip, icon, "$pct%", active = true)
+        val emoji = if (charging) "⚡" else "🔋"
+        setCapsuleStyle(batteryChip, emoji, "$pct%", active = true)
     }
 
     private fun updateConnectivity() {
@@ -328,24 +446,22 @@ constructor(
         val tm = context.getSystemService(TelephonyManager::class.java)
 
         var wifiConnected = false
-        var cellConnected = false
         runCatching {
             val activeCaps = cm?.getNetworkCapabilities(cm.activeNetwork)
             if (activeCaps != null) {
                 wifiConnected = activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                cellConnected = activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
             }
         }
 
         // Wi-Fi capsule
         val wifiEnabled = runCatching { wm?.isWifiEnabled == true }.getOrDefault(false)
-        val wifiLabel = if (wifiConnected || wifiEnabled) {
+        val wifiActive = wifiConnected || wifiEnabled
+        val wifiLabel = if (wifiActive) {
             context.getString(R.string.kg_capsule_wifi)
         } else {
             context.getString(R.string.kg_capsule_off)
         }
-        val wifiIcon = if (wifiConnected) R.drawable.ic_kg_capsule_wifi else R.drawable.ic_kg_capsule_wifi_off
-        setCapsuleStyle(wifiChip, wifiIcon, wifiLabel, active = wifiConnected)
+        setCapsuleStyle(wifiChip, "🛜", wifiLabel, active = wifiActive)
 
         // Mobile data capsule
         val dataEnabled = runCatching { tm?.isDataEnabled == true }.getOrDefault(false)
@@ -367,9 +483,7 @@ constructor(
         } else {
             context.getString(R.string.kg_capsule_off)
         }
-        val mobileActive = dataEnabled
-        val mobileIcon = if (dataEnabled) R.drawable.ic_kg_capsule_mobile else R.drawable.ic_kg_capsule_mobile_off
-        setCapsuleStyle(mobileChip, mobileIcon, networkLabel, active = mobileActive)
+        setCapsuleStyle(mobileChip, "📶", networkLabel, active = dataEnabled)
     }
 
     private fun updateAlarm() {
@@ -378,7 +492,7 @@ constructor(
         if (next != null) {
             val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
             val formatted = DateFormat.format(pattern, Date(next.triggerTime))
-            setCapsuleStyle(alarmChip, R.drawable.ic_kg_capsule_alarm, formatted, active = true)
+            setCapsuleStyle(alarmChip, "⏰", formatted, active = true)
             alarmChip?.visibility = View.VISIBLE
         } else {
             alarmChip?.visibility = View.GONE
@@ -387,15 +501,15 @@ constructor(
 
     private fun updateRinger() {
         val audio = context.getSystemService(AudioManager::class.java) ?: return
-        val (icon, textRes, active) = when (audio.ringerMode) {
+        val (emoji, textRes, active) = when (audio.ringerModeInternal) {
             AudioManager.RINGER_MODE_SILENT ->
-                Triple(R.drawable.ic_kg_capsule_silent, R.string.kg_capsule_ringer_silent, false)
+                Triple("🔕", R.string.kg_capsule_ringer_silent, false)
             AudioManager.RINGER_MODE_VIBRATE ->
-                Triple(R.drawable.ic_kg_capsule_vibrate, R.string.kg_capsule_ringer_vibrate, true)
+                Triple("📳", R.string.kg_capsule_ringer_vibrate, true)
             else ->
-                Triple(R.drawable.ic_kg_capsule_ringer, R.string.kg_capsule_ringer_normal, true)
+                Triple("🔔", R.string.kg_capsule_ringer_normal, true)
         }
-        setCapsuleStyle(ringerChip, icon, context.getString(textRes), active = active)
+        setCapsuleStyle(ringerChip, emoji, context.getString(textRes), active = active)
     }
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
