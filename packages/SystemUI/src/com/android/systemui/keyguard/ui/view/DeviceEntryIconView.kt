@@ -41,6 +41,7 @@ import android.widget.ImageView
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
+import com.android.systemui.biometrics.UdfpsGlowRingDrawable
 import com.android.systemui.common.ui.view.TouchHandlingView
 import com.android.systemui.log.TouchHandlingViewLogger
 import com.android.systemui.res.R
@@ -77,6 +78,10 @@ constructor(
     // and optional lockscreen UDFPS glow ring (Settings.Secure custom_udfps_ring)
     private val fpDrawable: DrawableWrapper =
         object : DrawableWrapper(context.getDrawable(R.drawable.ic_fingerprint)!!) {}
+    private val glowRingDrawable: UdfpsGlowRingDrawable =
+        UdfpsGlowRingDrawable(context).apply { onShownChanged = { updateGlowRingClipping() } }
+    private var glowRingClipLifted = false
+    private var parentClipOverridden = false
     private var udfpsRingMode: Int = 0
     private val udfpsRingPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -308,7 +313,31 @@ constructor(
 
     override fun onDetachedFromWindow() {
         runCatching { context.contentResolver.unregisterContentObserver(fpObserver) }
+        restoreParentClipping()
         super.onDetachedFromWindow()
+    }
+
+    override fun hasOverlappingRendering(): Boolean =
+        !glowRingClipLifted && super.hasOverlappingRendering()
+
+    private fun updateGlowRingClipping() {
+        glowRingClipLifted = fpDrawable.drawable === glowRingDrawable && glowRingDrawable.isVisible
+        clipChildren = !glowRingClipLifted
+        if (!glowRingClipLifted) {
+            restoreParentClipping()
+            return
+        }
+        val p = parent as? ViewGroup ?: return
+        if (p.clipChildren) {
+            p.clipChildren = false
+            parentClipOverridden = true
+        }
+    }
+
+    private fun restoreParentClipping() {
+        if (!parentClipOverridden) return
+        (parent as? ViewGroup)?.clipChildren = true
+        parentClipOverridden = false
     }
 
     private fun applyUdfpsRingStyle() {
@@ -351,6 +380,17 @@ constructor(
         val style = runCatching {
             Settings.System.getIntForUser(context.contentResolver, FP_STYLE_KEY, 0, UserHandle.USER_CURRENT)
         }.getOrDefault(0)
+        if (style == 6) {
+            glowRingDrawable.bounds = fpDrawable.bounds
+            fpDrawable.drawable = glowRingDrawable
+            glowRingDrawable.setVisible(true, true)
+            updateGlowRingClipping()
+            fpDrawable.invalidateSelf()
+            iconView.setPadding(0, 0, 0, 0)
+            iconView.invalidate()
+            return
+        }
+        glowRingDrawable.setVisible(false, false)
         val res = when (style) {
             1 -> R.drawable.dv_fp_ripple
             2 -> R.drawable.dv_fp_dots
@@ -363,6 +403,7 @@ constructor(
         d.bounds = fpDrawable.bounds
         iconView.imageTintList?.let { d.setTintList(it) }
         fpDrawable.drawable = d
+        updateGlowRingClipping()
         fpDrawable.invalidateSelf()
         iconView.invalidate()
     }

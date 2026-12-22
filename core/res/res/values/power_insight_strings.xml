@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <integer name="config_powerInsightCurrentDivisor">1000</integer>
+
+    <string name="power_insight_notif_channel">PowerInsight Monitor</string>
+    <string name="power_insight_alarm_channel">Battery Alarms</string>
+    <string name="power_insight_alarm_full_title">Battery fully charged</string>
+    <string name="power_insight_alarm_full_text">Battery reached 100%. You can unplug your charger.</string>
+    <string name="power_insight_alarm_high_title">High battery level reached</string>
+    <string name="power_insight_alarm_low_title">Low battery level reached</string>
+    <string name="power_insight_alarm_level_text">Current battery level is %1$d%%.</string>
+</resources>

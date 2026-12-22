@@ -22,6 +22,7 @@ import android.view.View
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
+import com.android.systemui.biometrics.UdfpsGlowRingDrawable
 import com.android.systemui.keyguard.ui.view.DeviceEntryIconView
 import com.android.systemui.keyguard.ui.viewmodel.AlternateBouncerUdfpsIconViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
@@ -66,12 +67,16 @@ object AlternateBouncerUdfpsViewBinder {
                         /* merge */ false,
                     )
                     fgIconView.imageTintList = ColorStateList.valueOf(fgViewModel.tint)
-                    fgIconView.setPadding(
-                        fgViewModel.padding,
-                        fgViewModel.padding,
-                        fgViewModel.padding,
-                        fgViewModel.padding,
-                    )
+                    if (fgIconView.drawable?.current !is UdfpsGlowRingDrawable) {
+                        fgIconView.setPadding(
+                            fgViewModel.padding,
+                            fgViewModel.padding,
+                            fgViewModel.padding,
+                            fgViewModel.padding,
+                        )
+                    } else {
+                        fgIconView.setPadding(0, 0, 0, 0)
+                    }
                 }
             }
         }

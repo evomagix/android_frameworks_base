@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="power_insight_notif_channel">Monitor PowerInsight</string>
+    <string name="power_insight_alarm_channel">Alertas de batería</string>
+    <string name="power_insight_alarm_full_title">Batería cargada al 100%</string>
+    <string name="power_insight_alarm_full_text">La batería alcanzó el 100%. Ya puedes desconectar el cargador.</string>
+    <string name="power_insight_alarm_high_title">Nivel alto de batería alcanzado</string>
+    <string name="power_insight_alarm_low_title">Nivel bajo de batería alcanzado</string>
+    <string name="power_insight_alarm_level_text">El nivel actual de batería es del %1$d%%.</string>
+</resources>
