@@ -173,7 +173,8 @@
                     android:layout_height="wrap_content"
                     android:layoutDirection="ltr"
                     android:gravity="center"
-                    android:paddingLeft="2dp">
+                    android:paddingStart="2dp"
+                    android:paddingEnd="4dp">
 
                     <org.lineageos.internal.statusbar.NetworkTraffic
                         android:id="@+id/network_traffic_end"
