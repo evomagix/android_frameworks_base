@@ -93,6 +93,7 @@ public class NotificationShadeWindowView extends WindowRootView {
     private android.graphics.SweepGradient mEdgeRainbowShader;
     private int mEdgeShaderW = 0;
     private int mEdgeShaderH = 0;
+    private View mEdgePreviewOverlay;
     private final android.graphics.Paint mChargeWavePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private android.widget.ImageView mLockMediaArtView;
     private android.media.session.MediaSessionManager mMediaSessionManager;
@@ -286,9 +287,14 @@ public class NotificationShadeWindowView extends WindowRootView {
                         } else {
                             mEdgeAccentColor = resolveCustomAccentColor(ctx);
                         }
-                        mEdgePulseStartMs = android.os.SystemClock.uptimeMillis();
-                        setWillNotDraw(false);
-                        postInvalidateOnAnimation();
+                        if (forcePreview || getVisibility() != View.VISIBLE
+                                || getWidth() <= 0 || getHeight() <= 0) {
+                            showEdgePreviewOverlay(ctx, mEdgeStyle, widthDp, mEdgeAccentColor);
+                        } else {
+                            mEdgePulseStartMs = android.os.SystemClock.uptimeMillis();
+                            setWillNotDraw(false);
+                            postInvalidateOnAnimation();
+                        }
                     }
                 }
             };
@@ -422,6 +428,7 @@ public class NotificationShadeWindowView extends WindowRootView {
             mChargePulseStartMs = 0L;
             setWillNotDraw(!DEBUG);
         }
+        dismissEdgePreviewOverlay();
         if (mViewCaptureCloseable != null) {
             mViewCaptureCloseable.close();
         }
@@ -589,6 +596,104 @@ public class NotificationShadeWindowView extends WindowRootView {
         } else if (mEdgePulseStartMs == 0L && mChargePulseStartMs == 0L) {
             setWillNotDraw(!DEBUG);
         }
+    }
+
+    private void dismissEdgePreviewOverlay() {
+        if (mEdgePreviewOverlay != null) {
+            try {
+                android.view.WindowManager wm = getContext().getSystemService(
+                        android.view.WindowManager.class);
+                if (wm != null) {
+                    wm.removeViewImmediate(mEdgePreviewOverlay);
+                }
+            } catch (Throwable ignored) { }
+            mEdgePreviewOverlay = null;
+        }
+    }
+
+    private void showEdgePreviewOverlay(Context ctx, int style, int widthDp, int accentColor) {
+        dismissEdgePreviewOverlay();
+        android.view.WindowManager wm = ctx.getSystemService(android.view.WindowManager.class);
+        if (wm == null) return;
+        final long startMs = android.os.SystemClock.uptimeMillis();
+        final float strokePx = Math.max(3, Math.min(10, widthDp))
+                * ctx.getResources().getDisplayMetrics().density;
+        final android.graphics.Paint paint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(strokePx);
+        final android.graphics.Matrix matrix = new android.graphics.Matrix();
+
+        final View overlay = new View(ctx) {
+            private android.graphics.SweepGradient mRainbow;
+            private int mW = 0;
+            private int mH = 0;
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                long elapsed = android.os.SystemClock.uptimeMillis() - startMs;
+                if (elapsed >= 2000L) {
+                    post(() -> dismissEdgePreviewOverlay());
+                    return;
+                }
+                float phase = (elapsed % 1000L) / 1000f;
+                int alpha = Math.max(0, Math.min(255, (int) ((1.0f - (elapsed / 2000f))
+                        * (0.5f + 0.5f * Math.sin(phase * Math.PI * 2.0)) * 245f)));
+                int w = getWidth();
+                int h = getHeight();
+                if (style == 1 && w > 0 && h > 0) {
+                    if (mRainbow == null || mW != w || mH != h) {
+                        mW = w;
+                        mH = h;
+                        mRainbow = new android.graphics.SweepGradient(
+                                w * 0.5f, h * 0.5f,
+                                new int[]{0xFF38BDF8, 0xFFA855F7, 0xFFEC4899,
+                                        0xFFF59E0B, 0xFF34D399, 0xFF38BDF8},
+                                null);
+                    }
+                    matrix.setRotate((elapsed / 2000f) * 360f, w * 0.5f, h * 0.5f);
+                    mRainbow.setLocalMatrix(matrix);
+                    paint.setShader(mRainbow);
+                    paint.setAlpha(alpha);
+                } else {
+                    paint.setShader(null);
+                    paint.setColor((alpha << 24) | (accentColor & 0x00FFFFFF));
+                }
+                float halfStroke = strokePx * 0.5f;
+                float cornerRadius = 32f * getResources().getDisplayMetrics().density;
+                android.view.WindowInsets insets = getRootWindowInsets();
+                if (insets != null) {
+                    android.view.RoundedCorner topLeft = insets.getRoundedCorner(
+                            android.view.RoundedCorner.POSITION_TOP_LEFT);
+                    if (topLeft != null && topLeft.getRadius() > 0) {
+                        cornerRadius = Math.max(0f, topLeft.getRadius() - halfStroke);
+                    }
+                }
+                canvas.drawRoundRect(
+                        halfStroke, halfStroke,
+                        w - halfStroke, h - halfStroke,
+                        cornerRadius, cornerRadius, paint);
+                postInvalidateOnAnimation();
+            }
+        };
+
+        android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.TYPE_SECURE_SYSTEM_OVERLAY,
+                android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+                        | android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+                android.graphics.PixelFormat.TRANSLUCENT);
+        lp.layoutInDisplayCutoutMode =
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        lp.setTitle("CustomEdgeLightingPreview");
+        lp.setFitInsetsTypes(0);
+        try {
+            wm.addView(overlay, lp);
+            mEdgePreviewOverlay = overlay;
+            overlay.postInvalidateOnAnimation();
+        } catch (Throwable ignored) { }
     }
 
     @Override
