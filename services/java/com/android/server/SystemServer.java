@@ -1691,6 +1691,15 @@ public final class SystemServer implements Dumpable {
             }
             t.traceEnd();
 
+            t.traceBegin("StartOptimizationManagerService");
+            try {
+                mSystemServiceManager.startService(
+                        com.android.server.os.OptimizationManagerService.class);
+            } catch (Throwable e) {
+                reportWtf("starting OptimizationManagerService", e);
+            }
+            t.traceEnd();
+
             // Records errors and logs, for example wtf()
             // Currently this service indirectly depends on SettingsProvider so do this after
             // InstallSystemProviders.
