@@ -319,6 +319,12 @@ public class Clock extends TextView implements
     }
 
     private int mClockChipStyle = 0;
+    private boolean mAllowClockChip = true;
+
+    public void setAllowClockChip(boolean allow) {
+        mAllowClockChip = allow;
+        applyClockChip();
+    }
 
     private static int readClockChipStyle(Context context) {
         return android.provider.Settings.Secure.getIntForUser(
@@ -328,7 +334,7 @@ public class Clock extends TextView implements
 
     private void applyClockChip() {
         float density = getResources().getDisplayMetrics().density;
-        if (mClockChipStyle == 0) {
+        if (!mAllowClockChip || mClockChipStyle == 0) {
             setBackground(null);
             setPaddingRelative(0, 0, 0, 0);
             setTextColor(mNonAdaptedColor);
