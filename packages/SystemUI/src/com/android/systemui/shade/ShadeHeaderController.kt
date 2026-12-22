@@ -166,10 +166,6 @@ constructor(
     private lateinit var mShadeCarrierGroupController: ShadeCarrierGroupController
 
     private val clock: Clock = header.requireViewById(R.id.clock)
-
-    init {
-        clock.setAllowClockChip(false)
-    }
     private val date: TextView = header.requireViewById(R.id.date)
     private val iconContainer: StatusIconContainer = header.requireViewById(R.id.statusIcons)
     private val mShadeCarrierGroup: ShadeCarrierGroup = header.requireViewById(R.id.carrier_group)

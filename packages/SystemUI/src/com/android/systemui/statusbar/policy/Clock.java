@@ -25,7 +25,13 @@ import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.database.ContentObserver;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.icu.lang.UCharacter;
 import android.icu.text.DateTimePatternGenerator;
 import android.os.Bundle;
@@ -33,6 +39,7 @@ import android.os.Handler;
 import android.os.Parcelable;
 import android.os.SystemClock;
 import android.os.UserHandle;
+import android.text.Layout;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
@@ -129,6 +136,11 @@ public class Clock extends TextView implements
 
     public Clock(Context context, AttributeSet attrs, int defStyle) {
         super(context, attrs, defStyle);
+        mBasePaddingStart = getPaddingStart();
+        mBasePaddingTop = getPaddingTop();
+        mBasePaddingEnd = getPaddingEnd();
+        mBasePaddingBottom = getPaddingBottom();
+        mBasePaddingCaptured = true;
         TypedArray a = context.getTheme().obtainStyledAttributes(
                 attrs,
                 R.styleable.Clock,
@@ -153,6 +165,7 @@ public class Clock extends TextView implements
                 }
             };
             mNonAdaptedColor = getCurrentTextColor();
+            mColorCaptured = true;
         } finally {
             a.recycle();
         }
@@ -162,6 +175,7 @@ public class Clock extends TextView implements
                 ActivityInfo.CONFIG_FONT_SCALE | ActivityInfo.CONFIG_DENSITY);
 
         setIncludeFontPadding(false);
+        applyClockChip();
     }
 
     @Override
@@ -319,11 +333,30 @@ public class Clock extends TextView implements
     }
 
     private int mClockChipStyle = 0;
-    private boolean mAllowClockChip = true;
+    private int mBasePaddingStart;
+    private int mBasePaddingTop;
+    private int mBasePaddingEnd;
+    private int mBasePaddingBottom;
+    private boolean mBasePaddingCaptured;
+    private boolean mUpdatingChipPadding;
+    private boolean mColorCaptured;
+    private boolean mUpdatingChipTextColor;
 
-    public void setAllowClockChip(boolean allow) {
-        mAllowClockChip = allow;
-        applyClockChip();
+    private final Paint mChipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mChipRect = new RectF();
+    private int mChipAccent1 = 0xFF1B6EF3;
+    private int mChipAccent3 = 0xFF38BDF8;
+    private float mGradientLeft = Float.NaN;
+    private float mGradientRight = Float.NaN;
+    private int mGradientColor1;
+    private int mGradientColor3;
+
+    private int getChipHorizontalPadding() {
+        return Math.round(7f * getResources().getDisplayMetrics().density);
+    }
+
+    private int getChipVerticalPadding() {
+        return Math.round(1.5f * getResources().getDisplayMetrics().density);
     }
 
     private static int readClockChipStyle(Context context) {
@@ -332,60 +365,215 @@ public class Clock extends TextView implements
                 UserHandle.USER_CURRENT);
     }
 
+    private void applyClockChipTextColor() {
+        mUpdatingChipTextColor = true;
+        try {
+            if (mClockChipStyle == 1 || mClockChipStyle == 3) {
+                super.setTextColor(Color.WHITE);
+            } else {
+                super.setTextColor(mNonAdaptedColor);
+            }
+        } finally {
+            mUpdatingChipTextColor = false;
+        }
+    }
+
     private void applyClockChip() {
         float density = getResources().getDisplayMetrics().density;
-        if (!mAllowClockChip || mClockChipStyle == 0) {
-            setBackground(null);
-            setPaddingRelative(0, 0, 0, 0);
-            setTextColor(mNonAdaptedColor);
-            return;
-        }
-        int accent1 = 0xFF1B6EF3;
-        int accent3 = 0xFF38BDF8;
+        // Clear any View-level background; the chip is drawn around text bounds in onDraw()
+        // so tall touch-target containers (such as the 48dp shade header) never stretch it.
+        setBackground(null);
+
+        mUpdatingChipPadding = true;
         try {
-            accent1 = mContext.getColor(android.R.color.system_accent1_500);
-            accent3 = mContext.getColor(android.R.color.system_accent3_400);
-        } catch (Throwable ignored) {
+            if (mClockChipStyle == 0) {
+                super.setPaddingRelative(
+                        mBasePaddingStart, mBasePaddingTop, mBasePaddingEnd, mBasePaddingBottom);
+            } else {
+                int hPad = getChipHorizontalPadding();
+                int vPad = getChipVerticalPadding();
+                super.setPaddingRelative(
+                        Math.max(mBasePaddingStart, hPad),
+                        Math.max(mBasePaddingTop, vPad),
+                        Math.max(mBasePaddingEnd, hPad),
+                        Math.max(mBasePaddingBottom, vPad));
+            }
+        } finally {
+            mUpdatingChipPadding = false;
         }
-        android.graphics.drawable.GradientDrawable bg;
-        if (mClockChipStyle == 3) {
-            bg = new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{accent1, accent3});
-            bg.setAlpha(230);
-            setTextColor(android.graphics.Color.WHITE);
-        } else if (mClockChipStyle == 2) {
-            bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(android.graphics.Color.TRANSPARENT);
-            bg.setStroke(Math.max(1, Math.round(1.3f * density)), accent1);
-            setTextColor(mNonAdaptedColor);
+
+        if (mClockChipStyle != 0) {
+            int accent1 = 0xFF1B6EF3;
+            int accent3 = 0xFF38BDF8;
+            try {
+                accent1 = mContext.getColor(android.R.color.system_accent1_500);
+                accent3 = mContext.getColor(android.R.color.system_accent3_400);
+            } catch (Throwable ignored) {
+            }
+            mChipAccent1 = accent1;
+            mChipAccent3 = accent3;
+            mGradientLeft = Float.NaN;
+            mGradientRight = Float.NaN;
+
+            if (mClockChipStyle == 3) {
+                mChipPaint.setStyle(Paint.Style.FILL);
+                mChipPaint.setColor(Color.WHITE);
+                mChipPaint.setAlpha(230);
+            } else if (mClockChipStyle == 2) {
+                mChipPaint.setShader(null);
+                mChipPaint.setStyle(Paint.Style.STROKE);
+                mChipPaint.setStrokeWidth(Math.max(1f, 1.3f * density));
+                mChipPaint.setColor(accent1);
+                mChipPaint.setAlpha(255);
+            } else {
+                mChipPaint.setShader(null);
+                mChipPaint.setStyle(Paint.Style.FILL);
+                mChipPaint.setColor((accent1 & 0x00FFFFFF) | 0xD8000000);
+            }
         } else {
-            bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor((accent1 & 0x00FFFFFF) | 0xD8000000);
-            setTextColor(android.graphics.Color.WHITE);
+            mChipPaint.setShader(null);
         }
-        bg.setCornerRadius(999f);
-        int hPad = Math.round(7f * density);
-        int vPad = Math.round(1.5f * density);
-        setPaddingRelative(hPad, vPad, hPad, vPad);
-        setBackground(bg);
+
+        applyClockChipTextColor();
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        if (mClockChipStyle != 0) {
+            Layout layout = getLayout();
+            CharSequence text = getText();
+            if (layout != null && layout.getLineCount() > 0 && !TextUtils.isEmpty(text)) {
+                float density = getResources().getDisplayMetrics().density;
+                float hPad = 7f * density;
+                float vPad = 1.5f * density;
+
+                int scrollX = getScrollX();
+                int scrollY = getScrollY();
+                float textLeft = getCompoundPaddingLeft() + layout.getLineLeft(0);
+                float textRight = getCompoundPaddingLeft() + layout.getLineRight(0);
+
+                int baseline = getBaseline();
+                Paint.FontMetrics fm = getPaint().getFontMetrics();
+                float textTop;
+                float textBottom;
+                if (baseline > 0) {
+                    textTop = baseline + fm.ascent;
+                    textBottom = baseline + fm.descent;
+                } else {
+                    int vOffset = getExtendedPaddingTop();
+                    textTop = vOffset + layout.getLineTop(0);
+                    textBottom = vOffset + layout.getLineBottom(0);
+                }
+
+                float strokeInset =
+                        (mClockChipStyle == 2) ? (mChipPaint.getStrokeWidth() * 0.5f) : 0f;
+
+                float left = Math.max(scrollX + strokeInset, textLeft - hPad);
+                float right = Math.min(scrollX + getWidth() - strokeInset, textRight + hPad);
+                float top = Math.max(scrollY + strokeInset, textTop - vPad);
+                float bottom = Math.min(scrollY + getHeight() - strokeInset, textBottom + vPad);
+
+                if (right > left && bottom > top) {
+                    mChipRect.set(left, top, right, bottom);
+                    float radius = (bottom - top) * 0.5f;
+                    if (mClockChipStyle == 3) {
+                        if (mGradientLeft != left || mGradientRight != right
+                                || mGradientColor1 != mChipAccent1
+                                || mGradientColor3 != mChipAccent3) {
+                            mChipPaint.setShader(new LinearGradient(
+                                    left, 0f, right, 0f,
+                                    mChipAccent1, mChipAccent3, Shader.TileMode.CLAMP));
+                            mGradientLeft = left;
+                            mGradientRight = right;
+                            mGradientColor1 = mChipAccent1;
+                            mGradientColor3 = mChipAccent3;
+                        }
+                        mChipPaint.setAlpha(230);
+                    }
+                    canvas.drawRoundRect(mChipRect, radius, radius, mChipPaint);
+                }
+            }
+        }
+        super.onDraw(canvas);
+    }
+
+    @Override
+    public void setPaddingRelative(int start, int top, int end, int bottom) {
+        if (mBasePaddingCaptured && !mUpdatingChipPadding) {
+            mBasePaddingStart = start;
+            mBasePaddingTop = top;
+            mBasePaddingEnd = end;
+            mBasePaddingBottom = bottom;
+            if (mClockChipStyle != 0) {
+                int hPad = getChipHorizontalPadding();
+                int vPad = getChipVerticalPadding();
+                super.setPaddingRelative(
+                        Math.max(start, hPad),
+                        Math.max(top, vPad),
+                        Math.max(end, hPad),
+                        Math.max(bottom, vPad));
+                return;
+            }
+        }
+        super.setPaddingRelative(start, top, end, bottom);
+    }
+
+    @Override
+    public void setPadding(int left, int top, int right, int bottom) {
+        if (mBasePaddingCaptured && !mUpdatingChipPadding) {
+            boolean isRtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            mBasePaddingStart = isRtl ? right : left;
+            mBasePaddingTop = top;
+            mBasePaddingEnd = isRtl ? left : right;
+            mBasePaddingBottom = bottom;
+            if (mClockChipStyle != 0) {
+                int hPad = getChipHorizontalPadding();
+                int vPad = getChipVerticalPadding();
+                super.setPadding(
+                        Math.max(left, hPad),
+                        Math.max(top, vPad),
+                        Math.max(right, hPad),
+                        Math.max(bottom, vPad));
+                return;
+            }
+        }
+        super.setPadding(left, top, right, bottom);
+    }
+
+    @Override
+    public void setTextColor(int color) {
+        if (mColorCaptured && !mUpdatingChipTextColor) {
+            mNonAdaptedColor = color;
+            if (mClockChipStyle == 1 || mClockChipStyle == 3) {
+                super.setTextColor(Color.WHITE);
+                return;
+            }
+        }
+        super.setTextColor(color);
+    }
+
+    @Override
+    public void setTextAppearance(int resId) {
+        super.setTextAppearance(resId);
+        if (mColorCaptured) {
+            mNonAdaptedColor = getCurrentTextColor();
+            applyClockChip();
+        }
     }
 
     @Override
     public void onDarkChanged(ArrayList<Rect> areas, float darkIntensity, int tint) {
         mNonAdaptedColor = DarkIconDispatcher.getTint(areas, this, tint);
-        if (mClockChipStyle == 1 || mClockChipStyle == 3) {
-            setTextColor(android.graphics.Color.WHITE);
-        } else {
-            setTextColor(mNonAdaptedColor);
-        }
+        applyClockChipTextColor();
     }
 
     // Update text color based when shade scrim changes color.
     public void onColorsChanged(boolean lightTheme) {
         final Context context = new ContextThemeWrapper(mContext,
                 lightTheme ? R.style.Theme_SystemUI_LightWallpaper : R.style.Theme_SystemUI);
-        setTextColor(Utils.getColorAttrDefaultColor(context, R.attr.wallpaperTextColor));
+        mNonAdaptedColor = Utils.getColorAttrDefaultColor(context, R.attr.wallpaperTextColor);
+        applyClockChipTextColor();
     }
 
     public void onDensityOrFontScaleChanged() {
@@ -427,6 +615,7 @@ public class Clock extends TextView implements
         if (shouldReloadDimensions) {
             reloadDimens();
         }
+        applyClockChip();
     }
 
     private int readClockAmPm(Context context) {
