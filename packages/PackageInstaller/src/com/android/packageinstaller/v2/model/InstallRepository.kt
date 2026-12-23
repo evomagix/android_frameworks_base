@@ -1168,15 +1168,15 @@ class InstallRepository(private val context: Context) : EventResultPersister.Eve
         )
         val hasObb = intent.getBooleanExtra(EXTRA_HAS_OBB, false)
         val targetPackageName = newPackageInfo?.packageName
-        val uri = intent.data
-        if (hasObb && uri != null && ContentResolver.SCHEME_CONTENT == uri.scheme
+        val obbUri = intent.data
+        if (hasObb && obbUri != null && ContentResolver.SCHEME_CONTENT == obbUri.scheme
             && !targetPackageName.isNullOrEmpty()
         ) {
             @OptIn(DelicateCoroutinesApi::class)
             obbExtractJob = GlobalScope.launch(Dispatchers.IO) {
                 try {
                     val created = PackageBundleHelper.extractObbFiles(
-                        context, uri, targetPackageName, PackageBundleHelper.CancelCheck { isActive }
+                        context, obbUri, targetPackageName, PackageBundleHelper.CancelCheck { isActive }
                     )
                     if (!isActive) {
                         PackageBundleHelper.cleanupObbFiles(created)

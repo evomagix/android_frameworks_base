@@ -25,6 +25,11 @@ import kotlin.math.abs
 
 object PackageBundleHelper {
 
+    private fun isValidEntryFilename(name: String): Boolean {
+        if (name.isEmpty() || name == "." || name == "..") return false
+        return name.none { it == '/' || it == '\\' || it.code < 0x20 || it.code == 0x7f }
+    }
+
     private const val TAG = "PackageBundleHelper"
     private const val BUFFER_SIZE = 1024 * 1024
     private const val MAX_ZIP_ENTRIES = 2048
@@ -909,7 +914,7 @@ object PackageBundleHelper {
             } else {
                 "$sanitizedBase$APK_EXTENSION"
             }
-            if (!FileUtils.isValidExtFilename(candidateName)) {
+            if (!isValidEntryFilename(candidateName)) {
                 candidateName = "split_${counter++}.apk"
             }
             while (!usedNames.add(candidateName)) {
@@ -947,7 +952,7 @@ object PackageBundleHelper {
         val segments = normalizedEntryName.split('/')
         val fileName = segments.lastOrNull() ?: return null
         if (fileName.isEmpty() || !fileName.lowercase(Locale.US).endsWith(OBB_EXTENSION)
-            || !FileUtils.isValidExtFilename(fileName)
+            || !isValidEntryFilename(fileName)
         ) {
             return null
         }
