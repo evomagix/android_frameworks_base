@@ -21298,12 +21298,6 @@ public class ActivityManagerService extends IActivityManager.Stub
         return service != null ? service.getTrickyStorePatch() : null;
     }
 
-    @Override
-    public IBinder getSpoofAttestationProcessor() {
-        return android.security.trickystore.CertProcessorService.getForCaller(
-                Binder.getCallingUid());
-    }
-
     // uid indexed collection of lists of ANR warning callback.
     @GuardedBy("mAnrWarningCallbacks")
     private final SparseArray<List<IAnrWarningCallback>> mAnrWarningCallbacks = new SparseArray<>();

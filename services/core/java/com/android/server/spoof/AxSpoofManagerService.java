@@ -23,7 +23,6 @@ import android.net.Uri;
 import android.os.Process;
 import android.os.UserHandle;
 import android.provider.Settings;
-import android.security.pif.PlayIntegritySpoofService;
 import android.security.trickystore.CertProcessorService;
 import android.security.trickystore.TrickyStoreService;
 import android.text.TextUtils;
@@ -68,7 +67,6 @@ public final class AxSpoofManagerService extends SystemService {
     @Override
     public void onStart() {
         publishLocalService(AxSpoofManagerInternal.class, mLocalService);
-        TrickyStoreService.setConfigSource(new TrickyStoreConfig());
         CertProcessorService.register();
     }
 
@@ -85,7 +83,6 @@ public final class AxSpoofManagerService extends SystemService {
         BackgroundThread.getHandler().post(() -> {
             mUserId = userId;
             refreshAll();
-            PlayIntegritySpoofService.invalidate();
             maybeSeedDefaultTargets(false);
             Slog.i(TAG, "Spoof config reloaded for user " + userId);
             restartPifTargets();
@@ -125,7 +122,6 @@ public final class AxSpoofManagerService extends SystemService {
                 refreshKey(key);
                 Slog.i(TAG, "Spoof config refreshed: " + key);
                 if (Settings.Secure.SPOOF_PIF_CONFIG.equals(key)) {
-                    PlayIntegritySpoofService.invalidate();
                     restartPifTargets();
                 } else if (Settings.Secure.SPOOF_PIF_PHOTOS.equals(key)) {
                     restartPhotos();
@@ -267,21 +263,19 @@ public final class AxSpoofManagerService extends SystemService {
         public String getGamePropsConfig() {
             return getCached(Settings.Secure.SPOOF_GAMEPROPS_CONFIG);
         }
-    }
 
-    private final class TrickyStoreConfig implements TrickyStoreService.ConfigSource {
         @Override
-        public String getTargets() {
+        public String getTrickyStoreTarget() {
             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_TARGET);
         }
 
         @Override
-        public String getKeyBox() {
+        public String getTrickyStoreKeyBox() {
             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX);
         }
 
         @Override
-        public String getPatchLevels() {
+        public String getTrickyStorePatch() {
             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_PATCH);
         }
     }
