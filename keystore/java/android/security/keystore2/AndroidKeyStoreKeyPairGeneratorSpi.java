@@ -46,9 +46,6 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.security.keystore.SecureKeyImportUnavailableException;
 import android.security.keystore.StrongBoxUnavailableException;
-import android.security.trickystore.CertificateGenerator;
-import android.security.trickystore.CertificateHacker;
-import android.security.trickystore.TrickyStoreService;
 import android.system.keystore2.Authorization;
 import android.system.keystore2.Domain;
 import android.system.keystore2.IKeystoreSecurityLevel;
@@ -827,60 +824,10 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
 
 
             KeyMetadata metadata;
-            boolean needGenerate = false;
-            boolean needHack = false;
-            String[] packages = null;
-            final int requesterUid = Process.myUid();
-            // Only attested, standard RSA/EC keys are eligible. Ordinary keys,
-            // StrongBox keys, Curve25519 keys (XDH/Ed25519 normalize to EC but a
-            // plain EC software keypair generator cannot express them),
-            // attest-key-rooted chains, internal hardware probes and oversized
-            // challenges must follow the stock Keystore path.
-            final boolean eligible = mSpec.getAttestationChallenge() != null
-                    && mSpec.getAttestationChallenge().length
-                        <= MAX_ATTESTATION_CHALLENGE_SIZE_BYTES
-                    && !mSpec.isStrongBoxBacked()
-                    && (mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_EC
-                        || mKeymasterAlgorithm == KeymasterDefs.KM_ALGORITHM_RSA)
-                    && mAttestKeyDescriptor == null
-                    && !isCurve25519(mEcCurveName)
-                    && !mEntryAlias.startsWith("TrickyStoreTeeCheck")
-                    && !mEntryAlias.startsWith("trickystore_attestation_key");
-            if (eligible) {
-                try {
-                    if (ActivityThread.getPackageManager() != null) {
-                        packages = ActivityThread.getPackageManager()
-                                .getPackagesForUid(requesterUid);
-                    }
-                    if (packages != null && packages.length > 0) {
-                        TrickyStoreService service = TrickyStoreService.getInstance();
-                        if (service.hasKeyboxes()) {
-                            needGenerate = service.needGenerate(requesterUid, packages);
-                            if (!needGenerate) {
-                                needHack = service.needHack(requesterUid, packages);
-                            }
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "Failed to resolve TrickyStore key policy", e);
-                }
-            }
+            metadata = iSecurityLevel.generateKey(descriptor,
+                    mAttestKeyDescriptor,
+                    constructKeyGenerationArguments(), flags, additionalEntropy);
 
-            if (needGenerate || needHack) {
-                // Prefer keystore2 generateKey so its reply carries the leaf;
-                // fall back to the software import only if it does not.
-                metadata = tryGenerateAttestedKey(
-                        descriptor, iSecurityLevel, flags, additionalEntropy);
-                if (metadata == null) {
-                    metadata = buildSoftwareAttestedKey(
-                            descriptor, iSecurityLevel, securityLevel, flags,
-                            requesterUid, packages);
-                }
-            } else {
-                metadata = iSecurityLevel.generateKey(descriptor,
-                        mAttestKeyDescriptor,
-                        constructKeyGenerationArguments(), flags, additionalEntropy);
-            }
 
             AndroidKeyStorePublicKey publicKey =
                     AndroidKeyStoreProvider.makeAndroidKeyStorePublicKeyFromKeyEntryResponse(

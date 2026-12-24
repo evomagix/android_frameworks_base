@@ -90,8 +90,6 @@ import java.util.NoSuchElementException;
 
 import javax.crypto.SecretKey;
 
-import android.security.trickystore.TrickyStoreService;
-import android.security.trickystore.CertificateHacker;
 
 /**
  * A java.security.KeyStore interface for the Android KeyStore. An instance of
@@ -217,7 +215,7 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
 
         caList[0] = leaf;
 
-        return hackCertificateChainIfNeeded(alias, caList);
+        return caList;
     }
 
     @Override
@@ -281,14 +279,6 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
             return false;
         }
     }
-
-    private static Certificate[] hackCertificateChainIfNeeded(
-            String alias, Certificate[] chain) {
-        if (chain == null || chain.length == 0
-                || "TrickyStoreTeeCheck".equals(alias)
-                || "trickystore_attestation_key".equals(alias)) {
-            return chain;
-        }
         if (sInHack.get()) {
             return chain;
         }
