@@ -1080,6 +1080,7 @@ interface IActivityManager {
     String getSpoofPifConfig();
     String getSpoofPifSpoofPhotos();
     String getSpoofGamePropsConfig();
+    IBinder getSpoofAttestationProcessor();
     String getSpoofTrickyStoreTarget();
     String getSpoofTrickyStoreKeyBox();
     String getSpoofTrickyStorePatch();
