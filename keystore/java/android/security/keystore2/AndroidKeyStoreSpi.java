@@ -279,46 +279,6 @@ public class AndroidKeyStoreSpi extends KeyStoreSpi {
             return false;
         }
     }
-        if (sInHack.get()) {
-            return chain;
-        }
-        sInHack.set(Boolean.TRUE);
-        try {
-            TrickyStoreService service = TrickyStoreService.getInstance();
-            if (!service.hasKeyboxes()) {
-                return chain;
-            }
-
-            // The SPI executes inside the requesting app process. Binder's
-            // calling UID can refer to an unrelated nested Binder transaction.
-            int callingUid = android.os.Process.myUid();
-            if (android.app.ActivityThread.getPackageManager() == null) {
-                return chain;
-            }
-            String[] packages = android.app.ActivityThread.getPackageManager()
-                    .getPackagesForUid(callingUid);
-
-            // Re-sign pre-existing attested chains (keys created before activation or
-            // under an older/revoked keybox) for all non-skip targets, including
-            // GENERATE and AUTO when the TEE is broken. Keys already signed by the
-            // active keybox return early inside CertificateHacker.
-            if (service.isAttestationTarget(callingUid, packages)) {
-                Certificate[] hackedChain = CertificateHacker.hackCertificateChain(chain, packages);
-                if (hackedChain != null) {
-                    if (hackedChain != chain) {
-                        Log.d(TAG, "TrickyStore: Updated certificate chain for uid="
-                                + callingUid);
-                    }
-                    return hackedChain;
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "TrickyStore: Failed to hack certificate chain", e);
-        } finally {
-            sInHack.set(Boolean.FALSE);
-        }
-        return chain;
-    }
 
     @Override
     public Date engineGetCreationDate(String alias) {

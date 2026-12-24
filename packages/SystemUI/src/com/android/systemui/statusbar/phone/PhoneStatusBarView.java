@@ -405,9 +405,25 @@ public class PhoneStatusBarView extends FrameLayout {
     private android.database.ContentObserver mBatteryBarObserver;
     private android.content.BroadcastReceiver mBatteryBarReceiver;
     private android.widget.ImageView mCustomLogoView;
+    private boolean mIsKeyguardShowing = false;
     private int mCustomLogoStyle = 0;
     private boolean mCustomLogoAccent = false;
     private int mLastLogoTint = 0;
+
+
+    public void setKeyguardShowing(boolean showing) {
+        if (mIsKeyguardShowing == showing) return;
+        mIsKeyguardShowing = showing;
+        updateCustomLogoSettings();
+    }
+
+    @Override
+    protected void onVisibilityChanged(android.view.View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (changedView == this && mCustomLogoView != null) {
+            setKeyguardShowing(visibility != View.VISIBLE);
+        }
+    }
 
     private void ensureCustomLogoView() {
         if (mCustomLogoView != null) return;
@@ -472,7 +488,7 @@ public class PhoneStatusBarView extends FrameLayout {
         } else if (mCustomLogoStyle == 3) {
             resId = R.drawable.ic_sb_logo_android;
         }
-        if (resId != 0) {
+        if (resId != 0 && !mIsKeyguardShowing) {
             mCustomLogoView.setImageResource(resId);
             mCustomLogoView.setVisibility(View.VISIBLE);
             updateCustomLogoTint();
