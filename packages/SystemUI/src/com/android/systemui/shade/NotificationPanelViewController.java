@@ -63,6 +63,13 @@ import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.graphics.RenderEffect;
+import android.graphics.drawable.Drawable;
+import android.os.UserHandle;
+import android.provider.Settings;
+import android.util.TypedValue;
+import android.view.ViewGroup;
+import com.android.systemui.android.header.QsHeaderImageContainer;
+import com.android.systemui.android.header.StatusBarHeaderMachine;
 import android.graphics.Shader;
 import android.os.Build;
 import android.os.Bundle;
@@ -296,6 +303,15 @@ public final class NotificationPanelViewController implements
             new ShadeHeadsUpChangedListener();
     private final ConfigurationListener mConfigurationListener = new ConfigurationListener();
     private final ContentObserver mDoubleTapToSleepObserver;
+    private final ContentObserver mHeaderImageObserver;
+    private final QsHeaderImageContainer mQsHeaderLayout;
+    private final StatusBarHeaderMachine mStatusBarHeaderMachine;
+    private boolean mHeaderImageEnabled;
+    private int mHeaderImageHeight = 142;
+    private int mHeaderImageShadow = 0;
+    private int mBottomFadeHeight = 79;
+    private float mShadeHeaderExpansion = -1f;
+    private Drawable mCurrentHeaderBackground;
     private final StatusBarStateListener mStatusBarStateListener = new StatusBarStateListener();
     private final NotificationPanelView mView;
     private final VibratorHelper mVibratorHelper;
@@ -806,6 +822,14 @@ public final class NotificationPanelViewController implements
                         LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE,
                         mResources.getBoolean(org.lineageos.platform.internal.R.bool.
                                 config_dt2sGestureEnabledByDefault) ? 1 : 0) != 0;
+            }
+        };
+        mQsHeaderLayout = mView.findViewById(R.id.layout_header);
+        mStatusBarHeaderMachine = new StatusBarHeaderMachine(mView.getContext());
+        mHeaderImageObserver = new ContentObserver(handler) {
+            @Override
+            public void onChange(boolean selfChange) {
+                readHeaderImageSettings();
             }
         };
         mConversationNotificationManager = conversationNotificationManager;
@@ -2007,6 +2031,86 @@ public final class NotificationPanelViewController implements
             mKeyguardStatusBarViewController.updateViewState();
         }
         mQsController.updateExpansion();
+        if (mHeaderImageEnabled) {
+            updateHeaderImage();
+        }
+    }
+
+    private void readHeaderImageSettings() {
+        mHeaderImageEnabled = Settings.System.getIntForUser(
+                mContentResolver,
+                StatusBarHeaderMachine.KEY_CUSTOM_HEADER,
+                0,
+                UserHandle.USER_CURRENT) == 1;
+        mHeaderImageHeight = Math.max(80, Math.min(280, Settings.System.getIntForUser(
+                mContentResolver,
+                StatusBarHeaderMachine.KEY_CUSTOM_HEADER_HEIGHT,
+                142,
+                UserHandle.USER_CURRENT)));
+        mBottomFadeHeight = (int) Math.round(mHeaderImageHeight * 0.555);
+        mHeaderImageShadow = Math.max(0, Math.min(255, Settings.System.getIntForUser(
+                mContentResolver,
+                StatusBarHeaderMachine.KEY_CUSTOM_HEADER_SHADOW,
+                0,
+                UserHandle.USER_CURRENT)));
+        mShadeHeaderExpansion = -1f;
+        if (!mHeaderImageEnabled && mQsHeaderLayout != null) {
+            mQsHeaderLayout.stopAnimationIfRunning();
+            mQsHeaderLayout.setVisibility(View.GONE);
+        } else {
+            mView.post(this::updateHeaderImage);
+        }
+    }
+
+    private void doUpdateStatusBarCustomHeader(Drawable next, boolean force) {
+        if (mQsHeaderLayout == null) {
+            return;
+        }
+        mCurrentHeaderBackground = next;
+        mQsHeaderLayout.setHeaderDrawable(next);
+        mShadeHeaderExpansion = -1f;
+        updateHeaderImage();
+    }
+
+    private void updateHeaderImage() {
+        if (mQsHeaderLayout == null) {
+            return;
+        }
+        final Configuration config = mView.getResources().getConfiguration();
+        final float shadeHeaderExpansion = mShadeHeaderController.getShadeExpandedFraction();
+        if (mHeaderImageEnabled
+                && shadeHeaderExpansion > 0f
+                && config.orientation != Configuration.ORIENTATION_LANDSCAPE
+                && mCurrentHeaderBackground != null
+                && mQsHeaderLayout.hasHeaderDrawable()) {
+            final int heightPx = (int) TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    mHeaderImageHeight,
+                    mView.getResources().getDisplayMetrics());
+            final ViewGroup.LayoutParams params = mQsHeaderLayout.getLayoutParams();
+            if (params.height != heightPx) {
+                params.height = heightPx;
+                mQsHeaderLayout.setLayoutParams(params);
+            }
+            final int fadePx = (int) TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    mBottomFadeHeight,
+                    mView.getResources().getDisplayMetrics());
+            mQsHeaderLayout.setFadeBottomPx(fadePx);
+
+            if (mQsHeaderLayout.getVisibility() != View.VISIBLE) {
+                mQsHeaderLayout.setVisibility(View.VISIBLE);
+            }
+            if (mShadeHeaderExpansion != shadeHeaderExpansion) {
+                mShadeHeaderExpansion = shadeHeaderExpansion;
+                mQsHeaderLayout.setHeaderAlpha(
+                        (int) (mShadeHeaderExpansion * (255 - mHeaderImageShadow)));
+            }
+            mQsHeaderLayout.startAnimationIfPossible();
+        } else {
+            mQsHeaderLayout.setVisibility(View.GONE);
+            mQsHeaderLayout.stopAnimationIfRunning();
+        }
     }
 
     private void onExpandingFinished() {
@@ -3552,6 +3656,9 @@ public final class NotificationPanelViewController implements
         @Override
         public void onConfigChanged(Configuration newConfig) {
             updateResources();
+            if (mHeaderImageEnabled) {
+                mView.post(NotificationPanelViewController.this::updateHeaderImage);
+            }
         }
 
         @Override
@@ -3686,7 +3793,8 @@ public final class NotificationPanelViewController implements
         positionClockAndNotifications(true /* forceUpdate */);
     }
 
-    private final class ShadeAttachStateChangeListener implements View.OnAttachStateChangeListener {
+    private final class ShadeAttachStateChangeListener implements View.OnAttachStateChangeListener,
+            StatusBarHeaderMachine.IStatusBarHeaderMachineObserver {
         @Override
         public void onViewAttachedToWindow(View v) {
             mFragmentService.getFragmentHostManager(mView)
@@ -3701,6 +3809,18 @@ public final class NotificationPanelViewController implements
                     LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE), false,
                     mDoubleTapToSleepObserver);
             mDoubleTapToSleepObserver.onChange(true);
+            mContentResolver.registerContentObserver(
+                    Settings.System.getUriFor(StatusBarHeaderMachine.KEY_CUSTOM_HEADER),
+                    false, mHeaderImageObserver, UserHandle.USER_ALL);
+            mContentResolver.registerContentObserver(
+                    Settings.System.getUriFor(StatusBarHeaderMachine.KEY_CUSTOM_HEADER_HEIGHT),
+                    false, mHeaderImageObserver, UserHandle.USER_ALL);
+            mContentResolver.registerContentObserver(
+                    Settings.System.getUriFor(StatusBarHeaderMachine.KEY_CUSTOM_HEADER_SHADOW),
+                    false, mHeaderImageObserver, UserHandle.USER_ALL);
+            readHeaderImageSettings();
+            mStatusBarHeaderMachine.addObserver(this);
+            mStatusBarHeaderMachine.updateEnablement();
             // Theme might have changed between inflating this view and attaching it to the
             // window, so
             // force a call to onThemeChanged
@@ -3712,11 +3832,34 @@ public final class NotificationPanelViewController implements
         @Override
         public void onViewDetachedFromWindow(View v) {
             mContentResolver.unregisterContentObserver(mDoubleTapToSleepObserver);
+            mContentResolver.unregisterContentObserver(mHeaderImageObserver);
+            mStatusBarHeaderMachine.removeObserver(this);
             mFragmentService.getFragmentHostManager(mView)
                     .removeTagListener(QS.TAG, mQsController.getQsFragmentListener());
             mStatusBarStateController.removeCallback(mStatusBarStateListener);
             mConfigurationController.removeCallback(mConfigurationListener);
             mFalsingManager.removeTapListener(mFalsingTapListener);
+        }
+
+        @Override
+        public void updateHeader(Drawable headerImage, boolean force) {
+            mView.post(() -> doUpdateStatusBarCustomHeader(headerImage, force));
+        }
+
+        @Override
+        public void disableHeader() {
+            mView.post(() -> {
+                mCurrentHeaderBackground = null;
+                if (mQsHeaderLayout != null) {
+                    mQsHeaderLayout.setHeaderDrawable(null);
+                    mQsHeaderLayout.setVisibility(View.GONE);
+                }
+            });
+        }
+
+        @Override
+        public void refreshHeader() {
+            mView.post(() -> doUpdateStatusBarCustomHeader(mCurrentHeaderBackground, true));
         }
     }
 
@@ -3739,6 +3882,9 @@ public final class NotificationPanelViewController implements
             mQsController.handleShadeLayoutChanged(oldMaxHeight);
             updateExpandedHeight(getExpandedHeight());
             updateHeader();
+            if (mHeaderImageEnabled) {
+                mView.post(NotificationPanelViewController.this::updateHeaderImage);
+            }
 
             // If we are running a size change animation, the animation takes care of the height
             // of the container. However, if we are not animating, we always need to make the QS

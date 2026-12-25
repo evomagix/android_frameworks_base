@@ -25,6 +25,14 @@
     android:layout_height="match_parent"
     android:background="@android:color/transparent">
 
+    <!-- CustomOS / OmniStyle QS Header Image -->
+    <com.android.systemui.android.header.QsHeaderImageContainer
+        android:id="@+id/layout_header"
+        android:layout_width="match_parent"
+        android:layout_height="142dp"
+        android:background="@android:color/transparent"
+        android:visibility="gone" />
+
     <com.android.systemui.deviceentry.ui.view.UdfpsAccessibilityOverlayOverlappingTouchHandlingView
         android:id="@+id/keyguard_long_press"
         android:layout_width="match_parent"
