@@ -28,8 +28,10 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -138,6 +140,7 @@ fun BrightnessSlider(
     onDrag: (Int) -> Unit,
     onStop: (Int) -> Unit,
     onIconClick: suspend () -> Unit,
+    onOpenExtendedPanel: () -> Unit = {},
     overriddenByAppState: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -388,7 +391,11 @@ fun BrightnessSlider(
 
         if (hasAutoBrightness && showAutoBrightness) {
             Spacer(modifier = Modifier.width(10.dp))
-            drawAutoBrightnessButton(autoMode = autoMode, onIconClick = onIconClick)
+            drawAutoBrightnessButton(
+                autoMode = autoMode,
+                onIconClick = onIconClick,
+                onLongClick = onOpenExtendedPanel,
+            )
         }
     }
 
@@ -480,12 +487,27 @@ private fun readShowAutoBrightness(cr: ContentResolver): Boolean =
         false
     }
 
+private fun readExtendedBrightnessEnabled(cr: ContentResolver): Boolean =
+    try {
+        android.provider.Settings.Secure.getIntForUser(
+            cr,
+            "custom_qs_extended_brightness",
+            1,
+            UserHandle.USER_CURRENT,
+        ) != 0
+    } catch (_: Throwable) {
+        true
+    }
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun drawAutoBrightnessButton(
     autoMode: Boolean,
     onIconClick: suspend () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val backgroundColor by animateColorAsState(
         targetValue = if (autoMode) {
             MaterialTheme.colorScheme.primary
@@ -506,12 +528,19 @@ private fun drawAutoBrightnessButton(
         R.drawable.ic_qs_brightness_auto_off
     }
 
-    IconButton(
-        onClick = { coroutineScope.launch { onIconClick() } },
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(52.dp)
             .clip(CircleShape)
             .background(backgroundColor)
+            .combinedClickable(
+                onClick = { coroutineScope.launch { onIconClick() } },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+            ),
     ) {
         Icon(
             painter = painterResource(painterRes),
@@ -546,6 +575,7 @@ fun BrightnessSliderContainer(
     val overriddenByAppState by viewModel.brightnessOverriddenByWindow.collectAsStateWithLifecycle()
     var dragging by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(false) }
+    var showExtendedPanel by remember { mutableStateOf(false) }
 
     DisposableEffectWithLifecycle(Unit) {
         enabled = true
@@ -596,6 +626,11 @@ fun BrightnessSliderContainer(
                 coroutineScope.launch { viewModel.onDrag(Drag.Stopped(GammaBrightness(it))) }
             },
             onIconClick = { viewModel.onIconClick() },
+            onOpenExtendedPanel = {
+                if (readExtendedBrightnessEnabled(context.contentResolver)) {
+                    showExtendedPanel = true
+                }
+            },
             modifier =
                 Modifier.borderOnFocus(
                         color = MaterialTheme.colorScheme.secondary,
@@ -626,6 +661,22 @@ fun BrightnessSliderContainer(
                 )
             },
             dimensions = dimensions,
+        )
+    }
+
+    if (showExtendedPanel) {
+        CustomExtendedBrightnessPanel(
+            gammaValue = gamma,
+            valueRange = viewModel.minBrightness.value..viewModel.maxBrightness.value,
+            autoMode = autoMode,
+            onBrightnessDrag = {
+                coroutineScope.launch { viewModel.onDrag(Drag.Dragging(GammaBrightness(it))) }
+            },
+            onBrightnessStop = {
+                coroutineScope.launch { viewModel.onDrag(Drag.Stopped(GammaBrightness(it))) }
+            },
+            onToggleAuto = { viewModel.onIconClick() },
+            onDismiss = { showExtendedPanel = false },
         )
     }
 }
