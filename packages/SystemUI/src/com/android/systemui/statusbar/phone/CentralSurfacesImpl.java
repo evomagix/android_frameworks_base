@@ -198,6 +198,7 @@ import com.android.systemui.surfaceeffects.core.ripple.RippleShader.RippleShape;
 import com.android.systemui.topui.TopUiController;
 import com.android.systemui.util.DumpUtilsKt;
 import com.android.systemui.util.WallpaperController;
+import com.android.systemui.util.WallpaperDepthUtils;
 import com.android.systemui.util.concurrency.DelayableExecutor;
 import com.android.systemui.util.concurrency.MessageRouter;
 import com.android.systemui.util.kotlin.JavaAdapter;
@@ -468,6 +469,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces {
      * True if the device is showing the glanceable hub. See
      * {@link CommunalInteractor#isIdleOnCommunal()} for more details.
      */
+    private WallpaperDepthUtils mWallpaperDepthUtils;
     private boolean mIsIdleOnCommunal = false;
     private final Consumer<Boolean> mIdleOnCommunalConsumer = (Boolean idleOnCommunal) -> {
         if (idleOnCommunal == mIsIdleOnCommunal) {
@@ -479,6 +481,9 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces {
         // Trigger an update for the scrim state when we enter or exit glanceable hub, so that we
         // can transition to/from ScrimState.GLANCEABLE_HUB if needed.
         updateScrimController();
+        if (mWallpaperDepthUtils != null) {
+            mWallpaperDepthUtils.onGlanceableHubShowingChanged(idleOnCommunal);
+        }
     };
 
     private final SysuiStatusBarStateController mStatusBarStateController;
@@ -986,6 +991,31 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces {
                 mNotificationShadeWindowController.setScrimsVisibility(scrimsVisible);
             });
             mScrimController.attachViews(scrimBehind, notificationsScrim, scrimInFront);
+        }
+
+        // Setup depth wallpaper view - insert between clock and notifications
+        mWallpaperDepthUtils = WallpaperDepthUtils.getInstance(mContext, mScrimController);
+        ViewGroup shadeRoot = getNotificationShadeWindowView();
+        View depthWallpaperView = mWallpaperDepthUtils.getDepthWallpaperView();
+        if (shadeRoot != null && depthWallpaperView != null
+                && depthWallpaperView.getParent() == null) {
+            shadeRoot.setClipChildren(false);
+            shadeRoot.setClipToPadding(false);
+            View keyguardRootView = shadeRoot.findViewById(R.id.keyguard_root_view);
+            int insertIndex = keyguardRootView != null
+                    ? shadeRoot.indexOfChild(keyguardRootView) + 1
+                    : 0;
+            shadeRoot.addView(depthWallpaperView, insertIndex);
+        }
+        View keyguardHeader = shadeRoot != null ? shadeRoot.findViewById(R.id.keyguard_header) : null;
+        if (keyguardHeader != null) {
+            keyguardHeader.setTranslationZ(10f);
+        }
+        mWallpaperDepthUtils.updateDepthWallpaper();
+        mWallpaperDepthUtils.updateDepthWallpaperVisibility();
+        if (depthWallpaperView != null) {
+            depthWallpaperView.postDelayed(
+                    () -> mWallpaperDepthUtils.updateDepthWallpaperVisibility(), 500);
         }
 
         mLightRevealScrim.setScrimOpaqueChangedListener((opaque) -> {
