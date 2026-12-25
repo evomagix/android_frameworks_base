@@ -27,6 +27,8 @@ import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -54,6 +56,7 @@ import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow;
 import com.android.systemui.statusbar.notification.row.ExpandableView;
 
+import java.lang.ref.WeakReference;
 import java.util.function.BooleanSupplier;
 
 final class MistDropHeadsUpAnimator {
@@ -1293,6 +1296,44 @@ final class MistDropHeadsUpAnimator {
         @Override
         public int getOpacity() {
             return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    static final class MistDropStatusBar {
+        private static WeakReference<View> sView;
+        private static float sAlpha = 1f;
+
+        private MistDropStatusBar() {
+        }
+
+        static void attach(View view) {
+            sView = new WeakReference<>(view);
+            sAlpha = 1f;
+        }
+
+        static void detach(View view) {
+            if (sView != null && sView.get() == view) {
+                view.setRenderEffect(null);
+                sView = null;
+                sAlpha = 1f;
+            }
+        }
+
+        static void setAlpha(float alpha) {
+            View view = sView != null ? sView.get() : null;
+            if (view == null) return;
+            float a = Math.max(0f, Math.min(1f, alpha));
+            if (Math.abs(a - sAlpha) < 0.004f) return;
+            sAlpha = a;
+            if (a >= 0.996f) {
+                sAlpha = 1f;
+                view.setRenderEffect(null);
+                return;
+            }
+            ColorMatrix matrix = new ColorMatrix();
+            matrix.setScale(1f, 1f, 1f, a);
+            view.setRenderEffect(RenderEffect.createColorFilterEffect(
+                    new ColorMatrixColorFilter(matrix)));
         }
     }
 }
