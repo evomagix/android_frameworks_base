@@ -21,7 +21,6 @@ import static android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_
 import static android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
 
 import static android.app.Flags.enableAutomationNotificationUi;
-import static com.android.systemui.Flags.notificationRowTransparency;
 import static com.android.systemui.statusbar.NotificationLockscreenUserManager.REDACTION_TYPE_NONE;
 import static com.android.systemui.statusbar.notification.NotificationUtils.logKey;
 import static com.android.systemui.statusbar.notification.row.NotificationContentView.VISIBLE_TYPE_HEADSUP;
@@ -1031,9 +1030,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         } else if (isAboveShelf() != wasAboveShelf) {
             mAboveShelfChangedListener.onAboveShelfStateChanged(!wasAboveShelf);
         }
-        if (notificationRowTransparency()) {
-            updateBackgroundTint();
-        }
+        updateIfNeeded();
     }
 
     /**
@@ -1115,9 +1112,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     public void markHeadsUpSeen() {
         super.markHeadsUpSeen();
         mMustStayOnScreen = false;
-        if (notificationRowTransparency()) {
-            updateBackgroundTint();
-        }
+        updateIfNeeded();
     }
 
     /**
@@ -1384,9 +1379,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             setUserExpanded(true);
         }
 
-        if (notificationRowTransparency()) {
-            updateBackgroundTint();
-        }
+        updateIfNeeded();
         setChronometerRunning(mLastChronometerRunning);
         if (isAboveShelf() != wasAboveShelf) {
             mAboveShelfChangedListener.onAboveShelfStateChanged(!wasAboveShelf);
@@ -1761,7 +1754,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected void setBackgroundTintColor(int color) {
-        if (notificationRowTransparency()) {
+        if (usesTransparentBackground()) {
             boolean isColorized = false;
             if (mEntryAdapter != null) {
                 isColorized = mEntryAdapter.isColorized();
@@ -1946,9 +1939,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (isAboveShelf() != wasAboveShelf) {
             mAboveShelfChangedListener.onAboveShelfStateChanged(!wasAboveShelf);
         }
-        if (notificationRowTransparency()) {
-            updateBackgroundTint();
-        }
+        updateIfNeeded();
     }
 
     public void setHeadsUpAnimatingAwayListener(Consumer<Boolean> listener) {
@@ -3221,6 +3212,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                 mChildrenContainer.setOnKeyguard(onKeyguard);
             }
         }
+        updateIfNeeded();
     }
 
     @Override
@@ -3815,6 +3807,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             mChildrenContainer.setAlpha(1f);
             mChildrenContainer.setLayerType(LAYER_TYPE_NONE, null);
         }
+        updateIfNeeded();
     }
 
     /**
@@ -4070,7 +4063,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                     mChildrenContainer.getAttachedChildren();
             for (int i = 0; i < notificationChildren.size(); i++) {
                 ExpandableNotificationRow child = notificationChildren.get(i);
-                if (notificationRowTransparency()) {
+                if (mIsBlurSupported) {
                     child.updateBackgroundTint();
                 }
                 child.updateBackgroundForGroupState();
@@ -4094,7 +4087,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             // For Bundles we let the BundleHeader show its background permanently. This is
             // possible because collapsed Bundles don't preview their children unlike summaries.
             // It is important that backgrounds don't overlap during expansion since
-            // notificationRowTransparency() introduced transparency.
+            // Translucency toggle enables transparent backgrounds.
             mShowNoBackground = true;
             mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
         } else if (mIsSummaryWithChildren) {

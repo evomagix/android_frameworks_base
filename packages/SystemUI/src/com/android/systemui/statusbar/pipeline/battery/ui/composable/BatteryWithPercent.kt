@@ -95,14 +95,27 @@ fun BatteryWithPercent(
         }
 
         if (showPercent) {
-            viewModel.batteryPercent?.let {
-                BasicText(
-                    text = it,
-                    color = colorProducer,
-                    style = textStyle,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                )
+            val percent = viewModel.batteryPercent
+            val attributionSymbol = viewModel.textModeAttributionSymbol
+            if (percent != null || attributionSymbol != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (percent != null) {
+                        BasicText(
+                            text = percent,
+                            color = colorProducer,
+                            style = textStyle,
+                            maxLines = 1,
+                        )
+                    }
+                    if (attributionSymbol != null) {
+                        BasicText(
+                            text = attributionSymbol,
+                            color = colorProducer,
+                            style = textStyle,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
 

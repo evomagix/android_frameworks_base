@@ -116,7 +116,7 @@ public final class StringBlock implements Closeable {
                 }
             } else if (mSparseStrings != null) {
                 sparseStringRes = mSparseStrings.get(idx);
-            } else {
+            } else if (mStrings == null) {
                 final int num = nativeGetSize(mNative);
                 if (mUseSparse && num > 250) {
                     mSparseStrings = new SparseArray<CharSequence>();
@@ -195,8 +195,8 @@ public final class StringBlock implements Closeable {
                 res = applyStyles(str, style, mStyleIDs);
             }
             if (res != null) {
-                if (mStrings != null) mStrings[idx] = res;
-                else mSparseStrings.put(idx, res);
+                if (mStrings != null && idx < mStrings.length) mStrings[idx] = res;
+                else if (mSparseStrings != null) mSparseStrings.put(idx, res);
             }
             return res;
         }

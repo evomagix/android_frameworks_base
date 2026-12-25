@@ -41,6 +41,7 @@ import static com.android.systemui.keyguard.KeyguardIndicationRotateTextViewCont
 import static com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController.INDICATION_TYPE_CLICK_TO_UNLOCK_HINT;
 import static com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController.INDICATION_TYPE_DISCLOSURE;
 import static com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController.INDICATION_TYPE_ENTER_TO_UNLOCK_HINT;
+import static com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController.INDICATION_TYPE_FACE_SWIPE_HINT;
 import static com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController.INDICATION_TYPE_IS_DISMISSIBLE;
 import static com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController.INDICATION_TYPE_KEY_TO_UNLOCK_HINT;
 import static com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController.INDICATION_TYPE_LOGOUT;
@@ -591,6 +592,7 @@ public class KeyguardIndicationController {
         updateLockScreenAlignmentMsg();
         updateLockScreenLogoutView();
         updateLockScreenPersistentUnlockMsg();
+        updateLockScreenFaceSwipeMsg(userId);
         updateLockScreenAdaptiveAuthMsg(userId);
         if (showLockedByYourWatchKeyguardIndicator()) {
             updateLockScreenWatchDisconnectedMsg(userId);
@@ -901,6 +903,32 @@ public class KeyguardIndicationController {
             mRotateTextViewController.hideIndication(INDICATION_TYPE_ALIGNMENT);
             notifyIndicationListeners(AX_TYPE_ALIGNMENT, null);
         }
+    }
+
+    private void updateLockScreenFaceSwipeMsg(int userId) {
+        if (shouldShowFaceSwipeMsg(userId)) {
+            mRotateTextViewController.updateIndication(
+                    INDICATION_TYPE_FACE_SWIPE_HINT,
+                    new KeyguardIndication.Builder()
+                            .setMessage(mContext.getString(R.string.face_unlock_swipe_up))
+                            .setTextColor(getInitialTextColorState())
+                            .build(),
+                    false);
+        } else {
+            mRotateTextViewController.hideIndication(INDICATION_TYPE_FACE_SWIPE_HINT);
+        }
+    }
+
+    private boolean shouldShowFaceSwipeMsg(int userId) {
+        return android.provider.Settings.Secure.getIntForUser(
+                        mContext.getContentResolver(),
+                        "face_unlock_always_require_swipe",
+                        0,
+                        userId) != 0
+                && mKeyguardUpdateMonitor.isUnlockWithFacePossible()
+                && mKeyguardUpdateMonitor.isUnlockingWithBiometricAllowed(FACE)
+                && !mFaceLockedOutThisAuthSession
+                && !mKeyguardUpdateMonitor.getUserCanSkipBouncer(userId);
     }
 
     private void updateLockScreenPersistentUnlockMsg() {
@@ -1773,6 +1801,12 @@ public class KeyguardIndicationController {
             } else {
                 showErrorMessageNowOrLater(errString, null, FINGERPRINT);
             }
+        }
+
+        @Override
+        public void onStrongAuthStateChanged(int userId) {
+            if (!isCurrentUser(userId)) return;
+            updateDeviceEntryIndication(false);
         }
 
         @Override

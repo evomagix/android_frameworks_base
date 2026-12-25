@@ -45,6 +45,9 @@ public interface NavigationEdgeBackPlugin extends Plugin {
     /** Specifies if the long swipe should be enabled or not. */
     default void setLongSwipeEnabled(boolean enabled) {}
 
+    /** Specifies if the back gesture arrow should be visible. */
+    default void setBackArrowVisibility(boolean enabled) {}
+
     /** Sets the base LayoutParams for the UI. */
     void setLayoutParams(WindowManager.LayoutParams layoutParams);
 

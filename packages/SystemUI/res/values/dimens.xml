@@ -2311,4 +2311,7 @@
     <dimen name="usb_device_dialog_button_background_radius_full">360dp</dimen>
     <!-- Usb Device Dialog values end -->
 
+    <!-- Dual shade -->
+    <dimen name="dual_shade_notifications_top_margin">12dp</dimen>
+
 </resources>

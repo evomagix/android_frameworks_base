@@ -281,6 +281,7 @@ public class EdgeBackGestureHandler {
     private boolean mIsNavBarShownTransiently;
     private boolean mIsBackGestureAllowed;
     private boolean mIsLongSwipeEnabled;
+    private boolean mIsBackGestureArrowEnabled = true;
     private boolean mIsTrackpadThreeFingerSwipe;
     private boolean mIsButtonForcedVisible;
 
@@ -614,10 +615,27 @@ public class EdgeBackGestureHandler {
                                         LineageSettings.System.KEY_EDGE_LONG_SWIPE_ACTION,
                                         Action.NOTHING.ordinal())) != Action.NOTHING;
                         updateLongSwipeWidth();
+                updateBackArrowVisibility();
                     }
                 });
         mContext.getContentResolver().notifyChange(LineageSettings.System.getUriFor(
                 LineageSettings.System.KEY_EDGE_LONG_SWIPE_ACTION), null);
+
+        mIsBackGestureArrowEnabled = android.provider.Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), "back_gesture_arrow", 1,
+                UserHandle.USER_CURRENT) != 0;
+        mContext.getContentResolver().registerContentObserver(
+                android.provider.Settings.Secure.getUriFor("back_gesture_arrow"),
+                false, new ContentObserver(mUiThreadContext.getHandler()) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        mIsBackGestureArrowEnabled = android.provider.Settings.Secure.getIntForUser(
+                                mContext.getContentResolver(), "back_gesture_arrow", 1,
+                                UserHandle.USER_CURRENT) != 0;
+                        updateBackArrowVisibility();
+                    }
+                }, UserHandle.USER_ALL);
+        updateBackArrowVisibility();
 
         // Reduce the default touch slop to ensure that we can intercept the gesture
         // before the app starts to react to it.
@@ -857,6 +875,7 @@ public class EdgeBackGestureHandler {
                             createDisplayBackGestureHandler(display));
                 }
                 updateLongSwipeWidth();
+                updateBackArrowVisibility();
 
                 // Begin listening to changes in blocked activities list
                 mBlockedActivitiesJob = mJavaAdapter.alwaysCollectFlow(
@@ -890,6 +909,17 @@ public class EdgeBackGestureHandler {
         for (DisplayBackGestureHandler displayBackGestureHandler :
                 mDisplayBackGestureHandlers.values()) {
             displayBackGestureHandler.setLongSwipeEnabled(mIsLongSwipeEnabled);
+        }
+    }
+
+    private void updateBackArrowVisibility() {
+        if (!mIsEnabled) {
+            return;
+        }
+
+        for (DisplayBackGestureHandler displayBackGestureHandler :
+                mDisplayBackGestureHandlers.values()) {
+            displayBackGestureHandler.setBackArrowVisibility(mIsBackGestureArrowEnabled);
         }
     }
 
@@ -1354,6 +1384,7 @@ public class EdgeBackGestureHandler {
 
         updateBackAnimationThresholds();
         updateLongSwipeWidth();
+        updateBackArrowVisibility();
     }
 
     private void updateBackAnimationThresholds() {

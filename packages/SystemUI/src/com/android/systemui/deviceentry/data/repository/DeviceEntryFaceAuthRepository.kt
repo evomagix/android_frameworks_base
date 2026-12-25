@@ -60,6 +60,7 @@ import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.statusbar.phone.KeyguardBypassController
 import com.android.systemui.user.data.model.SelectionStatus
 import com.android.systemui.user.data.repository.UserRepository
@@ -169,6 +170,7 @@ constructor(
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
     private val displayStateInteractor: DisplayStateInteractor,
     dumpManager: DumpManager,
+    private val secureSettingsRepository: SecureSettingsRepository,
 ) : DeviceEntryFaceAuthRepository, Dumpable {
     private var authCancellationSignal: CancellationSignal? = null
     private var detectCancellationSignal: CancellationSignal? = null
@@ -465,6 +467,14 @@ constructor(
             ),
             Pair(keyguardRepository.isKeyguardShowing, "isKeyguardShowing"),
             Pair(
+                combine(isSwipeRequired(), keyguardInteractor.primaryBouncerShowing) {
+                    swipeRequired,
+                    primaryBouncerShowing ->
+                    !swipeRequired || primaryBouncerShowing
+                },
+                "swipeNotRequiredOrPrimaryBouncerIsShowing",
+            ),
+            Pair(
                 userRepository.selectedUser.map {
                     it.selectionStatus != SelectionStatus.SELECTION_IN_PROGRESS
                 },
@@ -472,6 +482,13 @@ constructor(
             ),
         )
     }
+
+    /** Whether the user has to swipe up to the bouncer before face auth starts on keyguard. */
+    private fun isSwipeRequired(): Flow<Boolean> =
+        secureSettingsRepository.boolSetting(
+            name = "face_unlock_always_require_swipe",
+            defaultValue = false,
+        )
 
     private fun observeFaceAuthGatingChecks() {
         canRunFaceAuth

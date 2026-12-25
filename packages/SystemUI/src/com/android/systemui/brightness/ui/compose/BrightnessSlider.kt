@@ -35,7 +35,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -599,13 +601,9 @@ fun BrightnessSliderContainer(
         )
 
     val isRestricted = restriction is PolicyRestriction.Restricted
-    Box(
-        modifier =
-            modifier
-                .padding(vertical = { dimensions.verticalPadding.roundToPx() })
-                .fillMaxWidth()
-                .sysuiResTag("brightness_slider")
-    ) {
+    val volumeSliderMode = rememberQsVolumeSliderMode(context)
+    val showRingerMode = rememberQsShowRingerMode(context)
+    val brightnessContent: @Composable (Modifier) -> Unit = { contentMod ->
         BrightnessSlider(
             enabled = enabled && !isRestricted,
             gammaValue = gamma,
@@ -632,7 +630,7 @@ fun BrightnessSliderContainer(
                 }
             },
             modifier =
-                Modifier.borderOnFocus(
+                contentMod.borderOnFocus(
                         color = MaterialTheme.colorScheme.secondary,
                         cornerSize = CornerSize(if (pillStyle) 24.dp else SliderTrackRoundedCorner),
                     )
@@ -662,6 +660,48 @@ fun BrightnessSliderContainer(
             },
             dimensions = dimensions,
         )
+    }
+
+    Box(
+        modifier =
+            modifier
+                .padding(vertical = { dimensions.verticalPadding.roundToPx() })
+                .fillMaxWidth()
+                .sysuiResTag("brightness_slider")
+    ) {
+        when (volumeSliderMode) {
+            1 -> Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    brightnessContent(Modifier)
+                }
+                QsVolumeSliderRow(
+                    showRingerMode = showRingerMode,
+                    pillStyle = pillStyle,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            2 -> QsVolumeSliderRow(
+                showRingerMode = showRingerMode,
+                pillStyle = pillStyle,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            3 -> Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                brightnessContent(Modifier)
+                QsVolumeSliderRow(
+                    showRingerMode = showRingerMode,
+                    pillStyle = pillStyle,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            else -> brightnessContent(Modifier)
+        }
     }
 
     if (showExtendedPanel) {

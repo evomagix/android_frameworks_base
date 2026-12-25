@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.approachLayout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -213,6 +214,8 @@ constructor(
 
     private val qqsVisible = MutableStateFlow(false)
     private val qqsPositionOnRoot = Rect()
+    private val qsContentPositionOnRoot = Rect()
+    private var dualShadeLayout by mutableStateOf(false)
     private val composeViewPositionOnScreen = Rect()
     private val scrollState = ScrollState(0)
     private val locationTemp = IntArray(2)
@@ -634,6 +637,14 @@ constructor(
         return qqsVisible.value
     }
 
+    override fun setDualShade(dualShade: Boolean) {
+        dualShadeLayout = dualShade
+    }
+
+    override fun isPointInContent(x: Float, y: Float): Boolean {
+        return qsContentPositionOnRoot.contains(x.toInt(), y.toInt())
+    }
+
     override fun setQSContentPaddingBottom(padding: Int) {
         bottomContentPadding = padding
     }
@@ -809,6 +820,7 @@ constructor(
     private fun ContentScope.QuickSettingsElement(modifier: Modifier = Modifier) {
         val qqsPadding = viewModel.qqsHeaderHeight
         val qsExtraPadding = dimensionResource(R.dimen.qs_panel_padding_top)
+        val dualShadeTopMargin = dimensionResource(R.dimen.dual_shade_notifications_top_margin)
         Column(
             modifier =
                 modifier.collapseExpandSemanticAction(
@@ -856,7 +868,12 @@ constructor(
                     ) {
                         val containerViewModel = viewModel.containerViewModel
                         Spacer(
-                            modifier = Modifier.height { qqsPadding + qsExtraPadding.roundToPx() }
+                            modifier =
+                                Modifier.height {
+                                    qqsPadding +
+                                        qsExtraPadding.roundToPx() +
+                                        if (dualShadeLayout) dualShadeTopMargin.roundToPx() else 0
+                                }
                         )
                         val BrightnessSlider: @Composable () -> Unit = {
                             Element(Elements.BrightnessSlider, modifier = modifier) {
@@ -908,9 +925,23 @@ constructor(
                         Box(
                             modifier =
                                 Modifier.fillMaxWidth()
+                                    .onGloballyPositioned { coordinates ->
+                                        val (left, top) = coordinates.positionInRoot().round()
+                                        qsContentPositionOnRoot.set(
+                                            left,
+                                            top,
+                                            left + coordinates.size.width,
+                                            top + coordinates.size.height,
+                                        )
+                                    }
                                     .sysuiResTag(ResIdTags.quickSettingsPanel)
                                     .padding(
-                                        top = QuickSettingsShade.Dimensions.VerticalPadding,
+                                        top =
+                                            if (dualShadeLayout) {
+                                                0.dp
+                                            } else {
+                                                QuickSettingsShade.Dimensions.VerticalPadding
+                                            },
                                         start = qsHorizontalMargin(),
                                         end = qsHorizontalMargin(),
                                     )

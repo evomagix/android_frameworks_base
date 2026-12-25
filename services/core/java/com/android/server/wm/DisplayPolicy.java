@@ -823,7 +823,7 @@ public class DisplayPolicy {
     }
 
     boolean hasSideGestures() {
-        return mHasNavigationBar && (mLeftGestureInset > 0 || mRightGestureInset > 0);
+        return hasNavigationBar() && (mLeftGestureInset > 0 || mRightGestureInset > 0);
     }
 
     public boolean navigationBarCanMove() {
@@ -1881,6 +1881,9 @@ public class DisplayPolicy {
      */
     public void switchUser() {
         updateCurrentUserResources();
+        if (mSettingsObserver != null) {
+            updateSettings();
+        }
         updateForceShowNavBarSettings();
     }
 

@@ -58,4 +58,8 @@
     <string name="qs_reboot_bootloader">Bootloader</string>
     <string name="qs_reboot_systemui">SystemUI</string>
     <string name="qs_reboot_hold_hint">Hold to apply</string>
+
+    <!-- crDroid Blur QS Tile & Face Unlock Swipe Hint -->
+    <string name="quick_settings_blur_label">Blur</string>
+    <string name="face_unlock_swipe_up">Swipe up for face unlock…</string>
 </resources>

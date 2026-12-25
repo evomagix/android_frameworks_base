@@ -38,6 +38,7 @@ import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.power.domain.interactor.powerInteractor
 import com.android.systemui.scene.domain.interactor.sceneInteractor
+import com.android.systemui.shared.settings.data.repository.fakeSecureSettingsRepository
 import com.android.systemui.statusbar.phone.KeyguardBypassController
 import com.android.systemui.statusbar.phone.keyguardBypassController
 import com.android.systemui.user.data.repository.fakeUserRepository
@@ -69,6 +70,7 @@ fun Kosmos.deviceEntryFaceAuthRepositoryImpl(
         keyguardTransitionInteractor,
         displayStateInteractor,
         dumpManager,
+        fakeSecureSettingsRepository,
     )
 }
 
