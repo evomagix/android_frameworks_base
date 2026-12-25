@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 Project Mist OS & CustomOS
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="lockscreen_notification_stack_expand">Expand notifications</string>
+    <string name="lockscreen_notification_stack_collapse">Collapse notifications</string>
+</resources>

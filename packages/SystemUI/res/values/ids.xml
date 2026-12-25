@@ -317,4 +317,12 @@
     <!-- Identifier for the phishing animated smart action. -->
     <item type="id" name="is_phishing_animated_action" />
     <item type="id" name="ios_keyguard_capsules_view"/>
+
+    <!-- Lockscreen notification stack -->
+    <item type="id" name="lockscreen_stack_content_alpha_animator_tag" />
+    <item type="id" name="lockscreen_stack_content_alpha_start_tag" />
+    <item type="id" name="lockscreen_stack_content_alpha_end_tag" />
+    <item type="id" name="lockscreen_stack_roundness_animator_tag" />
+    <item type="id" name="lockscreen_stack_roundness_start_tag" />
+    <item type="id" name="lockscreen_stack_roundness_end_tag" />
 </resources>

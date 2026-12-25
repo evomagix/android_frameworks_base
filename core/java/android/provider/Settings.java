@@ -6965,6 +6965,12 @@ public final class Settings {
         /**
          * @hide
          */
+        public static final String LOCK_SCREEN_NOTIFICATIONS_ANCHOR_POSITION =
+                "lock_screen_notifications_anchor_position";
+
+        /**
+         * @hide
+         */
         public static final String LOCKSCREEN_WEATHER_LOCATION = "lockscreen_weather_location";
 
         /**
@@ -7032,6 +7038,14 @@ public final class Settings {
          */
         public static final String LOCKSCREEN_WATER_RIPPLE_FULLSCREEN =
                 "lockscreen_water_ripple_fullscreen";
+
+        /**
+         * Whether the compact lock screen notification icons are centered instead of aligned to
+         * the start of the screen.
+         * @hide
+         */
+        public static final String NOTIFICATION_ICONS_CENTER_ALIGNED =
+                "notification_icons_center_aligned";
 
         /**
          * These are all public system settings
@@ -11929,6 +11943,25 @@ public final class Settings {
          */
         public static final String LOCK_SCREEN_NOTIFICATION_MINIMALISM =
                 "lock_screen_notification_minimalism";
+
+        /**
+         * @hide
+         */
+        public static final String LOCK_SCREEN_STACKED_NOTIFICATIONS =
+                "lock_screen_stacked_notifications";
+
+        /**
+         * Whether compact lock screen notifications use the Moto design.
+         * @hide
+         */
+        public static final String LOCK_SCREEN_MOTO_COMPACT_NOTIFICATIONS =
+                "lock_screen_moto_compact_notifications";
+
+        /**
+         * @hide
+         */
+        public static final String LOCK_SCREEN_NOTIFICATIONS_BOTTOM_ANCHORED =
+                "lock_screen_notifications_bottom_anchored";
 
         /**
          * Indicates whether snooze options should be shown on notifications

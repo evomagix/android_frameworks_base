@@ -42,6 +42,7 @@ import static com.android.systemui.util.DumpUtilsKt.visibilityString;
 
 import static java.lang.annotation.RetentionPolicy.SOURCE;
 
+import android.animation.ValueAnimator;
 import android.annotation.ColorInt;
 import android.annotation.FloatRange;
 import android.annotation.IntDef;
@@ -63,6 +64,7 @@ import android.graphics.Shader;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.Trace;
+import android.os.UserHandle;
 import android.util.AttributeSet;
 import android.util.IndentingPrintWriter;
 import android.util.Log;
@@ -102,6 +104,7 @@ import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.QSHeaderBoundsProvider;
 import com.android.systemui.shade.TouchLogger;
 import com.android.systemui.statusbar.NotificationShelf;
+import com.android.systemui.statusbar.StatusBarIconView;
 import com.android.systemui.statusbar.StatusBarState;
 import com.android.systemui.statusbar.notification.ColorUpdateLogger;
 import com.android.systemui.statusbar.notification.FakeShadowView;
@@ -220,6 +223,9 @@ public class NotificationStackScrollLayout
     private boolean mTouchIsClick;
     private float mInitialTouchX;
     private float mInitialTouchY;
+    private boolean mCollapseStackOnTouchUp;
+    private float mStackTouchX;
+    private float mStackTouchY;
 
 
     // Record the pointerId for the MotionEvents that's outside of drawBounds
@@ -322,6 +328,7 @@ public class NotificationStackScrollLayout
     private boolean mNeedViewResizeAnimation;
     private ExpandableView mExpandedGroupView;
     private boolean mEverythingNeedsAnimation;
+    private boolean mLockscreenStackNeedsAnimation;
 
     /**
      * The maximum scrollPosition which we are allowed to reach when a notification was expanded.
@@ -357,6 +364,15 @@ public class NotificationStackScrollLayout
     @Nullable private NotificationStackScrollLogger mLogger;
     private Runnable mResetUserExpandedStatesRunnable;
     private final int[] mTempInt2 = new int[2];
+    // State of the Moto compact design: the app whose notifications are previewed above the shelf.
+    private String mMotoCompactPackage;
+    private int mMotoCompactUserId = UserHandle.USER_NULL;
+    private final ArrayList<ExpandableNotificationRow> mMotoCompactExpandedRows = new ArrayList<>();
+    private final ArrayList<ExpandableNotificationRow> mMotoCompactPreviewRows = new ArrayList<>();
+    private final MotoCompactNotificationAnimator mMotoCompactAnimator =
+            new MotoCompactNotificationAnimator(this);
+    private StatusBarIconView mMotoCompactIcon;
+    private Consumer<Boolean> mMotoCompactPreviewListener;
     private final float[] mTempFloat2 = new float[2];
     private final HashSet<Runnable> mAnimationFinishedRunnables = new HashSet<>();
     private final HashSet<ExpandableView> mClearTransientViewsWhenFinished = new HashSet<>();
@@ -1250,6 +1266,9 @@ public class NotificationStackScrollLayout
 
         // Once the layout has finished, we don't need to animate any scrolling clampings anymore.
         mAnimateStackYForContentHeightChange = false;
+        if (changed && areLockscreenNotificationsBottomAnchored()) {
+            notifyHeightChangeListener(mShelf);
+        }
     }
 
     private void requestAnimationOnViewResize(ExpandableNotificationRow row) {
@@ -1460,6 +1479,9 @@ public class NotificationStackScrollLayout
      */
     private void updateChildren() {
         Trace.beginSection("NSSL#updateChildren");
+        if (mMotoCompactPackage != null && !isMotoCompactDesignActive()) {
+            finishMotoCompactSelection();
+        }
         updateScrollStateForAddedChildren();
         mAmbientState.setCurrentScrollVelocity(mScroller.isFinished()
                 ? 0
@@ -1629,6 +1651,10 @@ public class NotificationStackScrollLayout
                 continue;
             }
             boolean canClip = !child.isBackgroundOpaque();
+            if (child.getViewState().lockscreenStackScaleApplied) {
+                // The deck deliberately overlaps, including while it is spreading into a list.
+                canClip = false;
+            }
             if (child instanceof ExpandableNotificationRow row) {
                 if (canClip && row.isChildInGroup()) {
                     canClip = canClipChildRow(row);
@@ -2257,7 +2283,9 @@ public class NotificationStackScrollLayout
         for (int childIdx = 0; childIdx < count; childIdx++) {
             ExpandableView slidingChild = getChildAtIndex(childIdx);
             if (slidingChild.getVisibility() != VISIBLE
-                    || (ignoreDecors && slidingChild instanceof StackScrollerDecorView)) {
+                    || (ignoreDecors && slidingChild instanceof StackScrollerDecorView)
+                    || (slidingChild instanceof ExpandableNotificationRow row
+                            && row.isBehindLockscreenStack())) {
                 continue;
             }
             float childTop = slidingChild.getTranslationY();
@@ -2901,7 +2929,8 @@ public class NotificationStackScrollLayout
         // The topPadding can be bigger than the regular padding when qs is expanded, in that
         // state the maxPanelHeight and the contentHeight should be bigger
         setContentHeight(
-                (int) (height + Math.max(getIntrinsicPadding(), getTopPadding()) + mBottomPadding));
+                (int) (height + Math.max(getIntrinsicPadding(), getTopPadding())
+                        - getMotoCompactPreviewTopOffset() + mBottomPadding));
         updateScrollability();
         clampScrollPosition();
         updateStackPosition();
@@ -3502,6 +3531,11 @@ public class NotificationStackScrollLayout
         mAnimationsEnabled = animationsEnabled;
         updateNotificationAnimationStates();
         if (!animationsEnabled) {
+            if (mMotoCompactAnimator.isCollapsing()) {
+                finishMotoCompactCollapse();
+            } else {
+                mMotoCompactAnimator.cancel();
+            }
             mSwipedOutViews.clear();
             mChildrenToRemoveAnimated.clear();
             clearTemporaryViewsInGroup(
@@ -3868,6 +3902,11 @@ public class NotificationStackScrollLayout
                     new AnimationEvent(null, AnimationEvent.ANIMATION_TYPE_EVERYTHING));
         }
         mEverythingNeedsAnimation = false;
+        if (mLockscreenStackNeedsAnimation) {
+            mAnimationEvents.add(new AnimationEvent(null,
+                    AnimationEvent.ANIMATION_TYPE_LOCKSCREEN_STACK));
+        }
+        mLockscreenStackNeedsAnimation = false;
     }
 
     private void generateHideSensitiveEvent() {
@@ -3890,6 +3929,10 @@ public class NotificationStackScrollLayout
      * @return Whether a y coordinate is inside the content.
      */
     public boolean isInContentBounds(float y) {
+        if (isLockscreenNotificationLayoutActive()
+                && mStackScrollAlgorithm.getLockscreenNotificationStack().getBottom() > 0f) {
+            return y < mStackScrollAlgorithm.getLockscreenNotificationStack().getBottom();
+        }
         if (SceneContainerFlag.isEnabled()) {
             return y < mAmbientState.getStackCutoff();
         } else {
@@ -4018,10 +4061,16 @@ public class NotificationStackScrollLayout
         }
         ShadeScrimBounds bounds = shape.getBounds();
         Log.d("NSSL", "bounds=" + bounds + " x: " + x + " y: " + y);
+        float boundsBottom = bounds.getBottom();
+        if (isLockscreenNotificationLayoutActive() && areLockscreenNotificationsBottomAnchored()) {
+            // The selected anchor can extend below the default fingerprint boundary.
+            boundsBottom = Math.max(boundsBottom,
+                    mStackScrollAlgorithm.getLockscreenNotificationStack().getBottom());
+        }
         return x < bounds.getLeft()
                 || x > bounds.getRight()
-                || y < bounds.getTop()
-                || y > bounds.getBottom();
+                || y < bounds.getTop() - getMotoCompactPreviewTopOffset()
+                || y > boundsBottom;
     }
 
     /**
@@ -4055,6 +4104,30 @@ public class NotificationStackScrollLayout
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        closeMotoCompactPreviewIfOutsideTouch(ev);
+        final boolean collapseStack = handleLockscreenStackCollapseTouch(ev);
+        MotionEvent dispatchedEvent = ev;
+        if (collapseStack) {
+            dispatchedEvent = MotionEvent.obtain(ev);
+            dispatchedEvent.setAction(ACTION_CANCEL);
+        }
+        final boolean handled;
+        try {
+            // Finish the gesture in both the scene framework and the child touch handlers.
+            handled = dispatchTouchEventToSceneAndChildren(dispatchedEvent);
+        } finally {
+            if (dispatchedEvent != ev) {
+                dispatchedEvent.recycle();
+            }
+        }
+        if (collapseStack && mController != null && !mController.isFalseStackTap()) {
+            setLockscreenNotificationStackExpanded(false);
+        }
+        return TouchLogger.logDispatchTouch(TAG, ev,
+                handled || collapseStack || mCollapseStackOnTouchUp);
+    }
+
+    private boolean dispatchTouchEventToSceneAndChildren(MotionEvent ev) {
         if (NsslTouchDispatchFix.isEnabled()) {
             // IMPORTANT: Dispatch to super first to handle standard touch routing.
             // This triggers side effects on subsequent events (like ACTION_MOVE), potentially
@@ -4148,7 +4221,72 @@ public class NotificationStackScrollLayout
             }
         }
         // dispatch all touches to TouchHandlers, so they can decide whether they want to handle it.
-        return TouchLogger.logDispatchTouch(TAG, ev, super.dispatchTouchEvent(ev));
+        return super.dispatchTouchEvent(ev);
+    }
+
+    private boolean handleLockscreenStackCollapseTouch(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case ACTION_DOWN:
+                mStackTouchX = event.getX();
+                mStackTouchY = event.getY();
+                mCollapseStackOnTouchUp = isLockscreenNotificationStackInteractive()
+                        && mStackScrollAlgorithm.getLockscreenNotificationStack().isExpanded()
+                        && isOnLockscreenStackEmptySpace(mStackTouchY)
+                        && (!SceneContainerFlag.isEnabled()
+                                || (mScrollViewFields.interactive
+                                        && !outsideScrimBounds(mStackTouchX, mStackTouchY)));
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!isWithinLockscreenStackTouchSlop(event)) {
+                    mCollapseStackOnTouchUp = false;
+                }
+                break;
+            case ACTION_UP:
+                boolean collapse = mCollapseStackOnTouchUp
+                        && isWithinLockscreenStackTouchSlop(event)
+                        && event.getEventTime() - event.getDownTime()
+                                < ViewConfiguration.getLongPressTimeout()
+                        && isLockscreenNotificationStackInteractive()
+                        && mStackScrollAlgorithm.getLockscreenNotificationStack().isExpanded()
+                        && isOnLockscreenStackEmptySpace(event.getY());
+                mCollapseStackOnTouchUp = false;
+                return collapse;
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case ACTION_CANCEL:
+                mCollapseStackOnTouchUp = false;
+                break;
+        }
+        return false;
+    }
+
+    private boolean isWithinLockscreenStackTouchSlop(MotionEvent event) {
+        final float slop = getTouchSlop(event);
+        return Math.abs(event.getX() - mStackTouchX) <= slop
+                && Math.abs(event.getY() - mStackTouchY) <= slop;
+    }
+
+    private boolean isOnLockscreenStackEmptySpace(float y) {
+        final float stackTop = SceneContainerFlag.isEnabled()
+                ? mAmbientState.getStackScrollTop() : mAmbientState.getStackY();
+        if (y < stackTop) {
+            return false;
+        }
+        boolean hasNotification = false;
+        for (int i = 0; i < getChildCount(); i++) {
+            ExpandableView child = getChildAtIndex(i);
+            if (child.getVisibility() != VISIBLE || child.getAlpha() == 0f) {
+                continue;
+            }
+            final float top = child.getTranslationY()
+                    + Math.max(child.getClipTopAmount(), child.getTopOverlap());
+            final float bottom = child.getTranslationY() + child.getActualHeight()
+                    - Math.max(child.getClipBottomAmount(), child.getBottomOverlap());
+            if (y >= top && y <= bottom) {
+                return false;
+            }
+            hasNotification |= child instanceof ExpandableNotificationRow;
+        }
+        return hasNotification;
     }
 
     /**
@@ -4833,6 +4971,15 @@ public class NotificationStackScrollLayout
      */
     @Override
     public boolean performAccessibilityActionInternal(int action, Bundle arguments) {
+        if (action == AccessibilityNodeInfo.ACTION_EXPAND
+                && expandLockscreenNotificationStack()) {
+            return true;
+        }
+        if (action == AccessibilityNodeInfo.ACTION_COLLAPSE
+                && isLockscreenNotificationStackInteractive()
+                && setLockscreenNotificationStackExpanded(false)) {
+            return true;
+        }
         if (super.performAccessibilityActionInternal(action, arguments)) {
             return true;
         }
@@ -5378,6 +5525,9 @@ public class NotificationStackScrollLayout
             return;
         }
         mAmbientState.setDozing(dozing);
+        if (dozing) {
+            finishMotoCompactSelection();
+        }
         requestChildrenUpdate();
         notifyHeightChangeListener(mShelf);
     }
@@ -5580,6 +5730,19 @@ public class NotificationStackScrollLayout
     @Override
     public void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfoInternal(info);
+        if (isLockscreenNotificationStackInteractive()) {
+            LockscreenNotificationStack stack =
+                    mStackScrollAlgorithm.getLockscreenNotificationStack();
+            if (stack.isExpanded()) {
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                        AccessibilityNodeInfo.ACTION_COLLAPSE,
+                        getContext().getString(R.string.lockscreen_notification_stack_collapse)));
+            } else if (stack.isApplied()) {
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                        AccessibilityNodeInfo.ACTION_EXPAND,
+                        getContext().getString(R.string.lockscreen_notification_stack_expand)));
+            }
+        }
         if (mScrollable) {
             info.setScrollable(true);
             if (mBackwardScrollable) {
@@ -5882,6 +6045,7 @@ public class NotificationStackScrollLayout
         if (SceneContainerFlag.isUnexpectedlyInLegacyMode()) return;
         if (mIsOnLockscreen != isOnLockscreen) {
             mIsOnLockscreen = isOnLockscreen;
+            resetLockscreenNotificationStack();
             for (int i = 0; i < getChildCount(); i++) {
                 View child = getChildAt(i);
                 if (child instanceof ExpandableNotificationRow childRow) {
@@ -5897,9 +6061,9 @@ public class NotificationStackScrollLayout
         int shelfHeight = mShelf != null ? mShelf.getIntrinsicHeight() : 0;
         return mNotificationStackSizeCalculator.computeMaxKeyguardNotifications(
                 /* stack = */ this,
-                /* space = */ availableSpace,
-                /* shelfHeight = */ shelfHeight,
-                /* extraShelfSpace = */ useExtraShelfSpace ? shelfHeight : 0
+                /* notifSpace = */ availableSpace,
+                /* shelfSpace = */ useExtraShelfSpace ? shelfHeight : 0,
+                /* shelfHeight = */ shelfHeight
         );
     }
 
@@ -5977,6 +6141,9 @@ public class NotificationStackScrollLayout
     }
     @VisibleForTesting
     public void setStatusBarState(int statusBarState) {
+        if (mStatusBarState != statusBarState) {
+            resetLockscreenNotificationStack();
+        }
         mStatusBarState = statusBarState;
         mAmbientState.setStatusBarState(statusBarState);
         if (!SceneContainerFlag.isEnabled()) {
@@ -5989,7 +6156,313 @@ public class NotificationStackScrollLayout
     @Override
     public void setShowingStackOnLockscreen(boolean showingStackOnLockscreen) {
         if (SceneContainerFlag.isUnexpectedlyInLegacyMode()) return;
+        if (mAmbientState.isShowingStackOnLockscreen() != showingStackOnLockscreen) {
+            resetLockscreenNotificationStack();
+        }
         mAmbientState.setShowingStackOnLockscreen(showingStackOnLockscreen);
+        requestChildrenUpdate();
+    }
+
+    /** The caller supplies the per-user setting after applying the compact-mode dependency. */
+    public void setLockscreenNotificationStackEnabled(boolean enabled) {
+        if (mStackScrollAlgorithm.getLockscreenNotificationStack().setEnabled(enabled)) {
+            mCollapseStackOnTouchUp = false;
+            requestAnimateLockscreenNotificationStack();
+            requestChildrenUpdate();
+        }
+    }
+
+    public void setLockscreenNotificationsBottomAnchored(boolean bottomAnchored) {
+        if (mStackScrollAlgorithm.getLockscreenNotificationStack()
+                .setBottomAnchored(bottomAnchored)) {
+            mCollapseStackOnTouchUp = false;
+            requestAnimateLockscreenNotificationStack();
+            requestChildrenUpdate();
+            notifyHeightChangeListener(mShelf);
+        }
+    }
+
+    public void setLockscreenNotificationAnchorPosition(int position) {
+        if (mStackScrollAlgorithm.getLockscreenNotificationStack().setAnchorPosition(position)
+                && areLockscreenNotificationsBottomAnchored()) {
+            requestAnimateLockscreenNotificationStack();
+            requestChildrenUpdate();
+            notifyHeightChangeListener(mShelf);
+        }
+    }
+
+    public boolean areLockscreenNotificationsBottomAnchored() {
+        return mStackScrollAlgorithm.getLockscreenNotificationStack().isBottomAnchored();
+    }
+
+    public float getLockscreenNotificationAvailableHeight(float defaultHeight) {
+        final float previewTopOffset = getMotoCompactPreviewTopOffset();
+        if (!areLockscreenNotificationsBottomAnchored()) {
+            return defaultHeight + previewTopOffset;
+        }
+        final View root = getRootView();
+        root.getLocationOnScreen(mTempInt2);
+        final int rootTop = mTempInt2[1];
+        getLocationOnScreen(mTempInt2);
+        // Exclude the view's animated translation so the anchor follows lock screen transitions.
+        final float viewTop = mTempInt2[1] - rootTop - getTranslationY();
+        final float stackTop = (SceneContainerFlag.isEnabled()
+                ? mAmbientState.getStackScrollTop() : mAmbientState.getTopPadding())
+                - previewTopOffset;
+        final WindowInsets insets = root.getRootWindowInsets();
+        final int bottomInset = insets != null ? insets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).bottom : 0;
+        final float height = mStackScrollAlgorithm.getLockscreenNotificationStack()
+                .getAvailableHeight(defaultHeight + previewTopOffset, root.getHeight(), viewTop,
+                        stackTop, bottomInset);
+        requestChildrenUpdate();
+        return height;
+    }
+
+    /**
+     * The notifications of an app are previewed directly above the shelf, below the clock, so the
+     * preview never lifts the stack up over the status bar and clock. The same layout applies
+     * whether or not the notifications are bottom-anchored.
+     *
+     * @return how far the top of the stack moves up, which is always 0
+     */
+    public float getMotoCompactPreviewTopOffset() {
+        return 0f;
+    }
+
+    private void requestAnimateLockscreenNotificationStack() {
+        if (mIsExpanded && mAnimationsEnabled && (isLockscreenNotificationLayoutActive()
+                || shouldAnimateLockscreenNotificationStack())) {
+            mLockscreenStackNeedsAnimation = true;
+            mNeedsAnimation = true;
+        }
+    }
+
+    void resetLockscreenNotificationStack() {
+        finishMotoCompactSelection();
+        mCollapseStackOnTouchUp = false;
+        mStackScrollAlgorithm.getLockscreenNotificationStack().reset();
+        requestChildrenUpdate();
+    }
+
+    /**
+     * @return whether the Moto compact design is selected and the lock screen currently shows the
+     *         compact notifications, rather than being pulsing, dozing or going to the shade
+     */
+    public boolean isMotoCompactDesignActive() {
+        return mShelf != null && mShelf.isMotoCompactDesignEnabled()
+                && mStackScrollAlgorithm != null
+                && (SceneContainerFlag.isEnabled() ? mIsOnLockscreen : onKeyguard())
+                && !mAmbientState.isPulsing() && !mAmbientState.isPulseExpanding()
+                && mAmbientState.getFractionToShade() == 0f;
+    }
+
+    public boolean isMotoCompactPreviewVisible() {
+        return isMotoCompactDesignActive() && mMotoCompactPackage != null;
+    }
+
+    public void setMotoCompactPreviewListener(Consumer<Boolean> listener) {
+        mMotoCompactPreviewListener = listener;
+        listener.accept(isMotoCompactPreviewVisible());
+    }
+
+    /** Collapses the preview when the user touches anything but the shelf icons or the cards. */
+    public void closeMotoCompactPreviewIfOutsideTouch(MotionEvent event) {
+        if (event.getActionMasked() != ACTION_DOWN || !isMotoCompactPreviewVisible()) return;
+        if (mShelf.getVisibility() == VISIBLE && mShelf.getAlpha() > 0f) {
+            mShelf.getLocationOnScreen(mTempInt2);
+            if (mShelf.getMotoIconAtPosition(event.getRawX() - mTempInt2[0],
+                    event.getRawY() - mTempInt2[1]) != null) {
+                return;
+            }
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            ExpandableView child = getChildAtIndex(i);
+            if (!isMotoCompactNotificationSelected(child) || child.getVisibility() != VISIBLE
+                    || child.getAlpha() == 0f) continue;
+            child.getLocationOnScreen(mTempInt2);
+            final float x = event.getRawX() - mTempInt2[0];
+            final float y = event.getRawY() - mTempInt2[1];
+            final float top = Math.max(child.getClipTopAmount(), child.getTopOverlap());
+            final float bottom = child.getActualHeight()
+                    - Math.max(child.getClipBottomAmount(), child.getBottomOverlap());
+            if (x >= 0f && x < child.getWidth() && y >= top && y < bottom) return;
+        }
+        clearMotoCompactSelection();
+    }
+
+    public boolean isMotoCompactAppSelected(StatusBarNotification notification) {
+        return notification != null && mMotoCompactPackage != null
+                && mMotoCompactPackage.equals(notification.getPackageName())
+                && mMotoCompactUserId == notification.getUserId();
+    }
+
+    public boolean isMotoCompactNotificationSelected(ExpandableView view) {
+        if (!(view instanceof ExpandableNotificationRow row)) return false;
+        final StatusBarIconView icon = row.getShelfIcon();
+        return icon != null && isMotoCompactAppSelected(icon.getNotification());
+    }
+
+    /** Keep selected app cards ahead of the rows collapsed into the shelf. */
+    public void orderMotoCompactNotifications(List<ExpandableView> children) {
+        if (isMotoCompactDesignActive()) {
+            children.sort(Comparator.comparingInt(
+                    view -> view instanceof MediaContainerView ? -1
+                            : isMotoCompactNotificationSelected(view) ? 0 : 1));
+        }
+    }
+
+    /** Previews the notifications of the app of [icon], or collapses them if already shown. */
+    public void toggleMotoCompactApp(StatusBarIconView icon) {
+        if (icon == null) return;
+        final StatusBarNotification notification = icon.getNotification();
+        if (!isMotoCompactDesignActive() || !isLockscreenNotificationLayoutActive()
+                || notification == null) return;
+        if (isMotoCompactAppSelected(notification)) {
+            if (mMotoCompactAnimator.isCollapsing()) {
+                mMotoCompactIcon = icon;
+                mMotoCompactAnimator.start(icon, mMotoCompactPreviewRows, true,
+                        this::finishMotoCompactCollapse);
+            } else {
+                clearMotoCompactSelection();
+            }
+            return;
+        }
+        mMotoCompactAnimator.cancel();
+        resetMotoCompactExpandedRows();
+        mMotoCompactPackage = notification.getPackageName();
+        mMotoCompactUserId = notification.getUserId();
+        mMotoCompactIcon = icon;
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof ExpandableNotificationRow row
+                    && row.getVisibility() != GONE && isMotoCompactNotificationSelected(row)) {
+                mMotoCompactPreviewRows.add(row);
+                row.setMotoCompactPreview(true);
+                if (!row.isUserExpanded() && !row.isGroupExpanded()) {
+                    mMotoCompactExpandedRows.add(row);
+                    row.setUserExpanded(true, true /* allowChildExpansion */);
+                }
+            }
+        }
+        if (canAnimateMotoCompactPreview()) {
+            mMotoCompactAnimator.start(icon, mMotoCompactPreviewRows, true,
+                    this::finishMotoCompactCollapse);
+        }
+        updateMotoCompactPreview();
+    }
+
+    private boolean canAnimateMotoCompactPreview() {
+        return mAnimationsEnabled && ValueAnimator.areAnimatorsEnabled() && isAttachedToWindow()
+                && isMotoCompactDesignActive() && mMotoCompactIcon != null
+                && mMotoCompactIcon.isAttachedToWindow() && !mMotoCompactPreviewRows.isEmpty();
+    }
+
+    private void resetMotoCompactExpandedRows() {
+        for (ExpandableNotificationRow row : mMotoCompactPreviewRows) {
+            row.setMotoCompactPreview(false);
+        }
+        mMotoCompactPreviewRows.clear();
+        for (ExpandableNotificationRow row : mMotoCompactExpandedRows) {
+            row.setUserExpanded(false, true /* allowChildExpansion */);
+            row.resetUserExpansion();
+        }
+        mMotoCompactExpandedRows.clear();
+    }
+
+    public void clearMotoCompactSelection() {
+        if (mMotoCompactPackage == null) return;
+        if (canAnimateMotoCompactPreview()) {
+            if (!mMotoCompactAnimator.isCollapsing()) {
+                mMotoCompactAnimator.start(mMotoCompactIcon, mMotoCompactPreviewRows, false,
+                        this::finishMotoCompactCollapse);
+            }
+            return;
+        }
+        finishMotoCompactSelection();
+    }
+
+    private void finishMotoCompactCollapse() {
+        for (ExpandableNotificationRow row : mMotoCompactPreviewRows) {
+            if (row.getVisibility() != GONE) row.setVisibility(INVISIBLE);
+        }
+        finishMotoCompactSelection();
+    }
+
+    private void finishMotoCompactSelection() {
+        mMotoCompactAnimator.cancel();
+        mMotoCompactIcon = null;
+        if (mMotoCompactPackage == null) return;
+        mMotoCompactPackage = null;
+        mMotoCompactUserId = UserHandle.USER_NULL;
+        resetMotoCompactExpandedRows();
+        updateMotoCompactPreview();
+    }
+
+    /** Called by the shelf when the user turns the Moto compact design on or off. */
+    public void onMotoCompactDesignChanged() {
+        finishMotoCompactSelection();
+        updateMotoCompactPreview();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        finishMotoCompactSelection();
+        super.onDetachedFromWindow();
+    }
+
+    private void updateMotoCompactPreview() {
+        if (mMotoCompactPreviewListener != null) {
+            mMotoCompactPreviewListener.accept(isMotoCompactPreviewVisible());
+        }
+        requestAnimationOnViewResize(null);
+        updateContentHeight();
+        requestChildrenUpdate();
+    }
+
+    public boolean expandLockscreenNotificationStack() {
+        return isLockscreenNotificationStackInteractive()
+                && setLockscreenNotificationStackExpanded(true);
+    }
+
+    private boolean setLockscreenNotificationStackExpanded(boolean expanded) {
+        if (!mStackScrollAlgorithm.getLockscreenNotificationStack().setExpanded(expanded)) {
+            return false;
+        }
+        if (!expanded) {
+            mGroupExpansionManager.collapseGroups();
+        }
+        requestAnimateLockscreenNotificationStack();
+        requestChildrenUpdate();
+        notifyViewAccessibilityStateChangedIfNeeded(
+                AccessibilityEvent.CONTENT_CHANGE_TYPE_EXPANDED);
+        return true;
+    }
+
+    private boolean isLockscreenNotificationStackInteractive() {
+        return isLockscreenNotificationLayoutActive()
+                && mStackScrollAlgorithm.getLockscreenNotificationStack().isEnabled();
+    }
+
+    private boolean isLockscreenNotificationLayoutActive() {
+        return mStackScrollAlgorithm != null
+                && (SceneContainerFlag.isEnabled() ? mIsOnLockscreen : onKeyguard())
+                && !mAmbientState.isDozing() && mAmbientState.getDozeAmount() == 0f
+                && !mAmbientState.isPulsing() && !mAmbientState.isPulseExpanding()
+                && mAmbientState.getFractionToShade() == 0f;
+    }
+
+    boolean shouldAnimateLockscreenNotificationStack() {
+        for (int i = 0; i < getChildCount(); i++) {
+            ExpandableView child = getChildAtIndex(i);
+            if (child.getViewState().lockscreenStackScaleApplied
+                    || child.getViewState().lockscreenStackRoundness != 0f
+                    || (child instanceof ExpandableNotificationRow row
+                            && (row.getLockscreenStackContentAlpha() != 1f
+                                    || row.getLockscreenStackRoundness() != 0f))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -6408,6 +6881,9 @@ public class NotificationStackScrollLayout
      * the notification is pulsing.
      */
     public void setDozeAmount(float dozeAmount) {
+        if (dozeAmount > mAmbientState.getDozeAmount()) {
+            finishMotoCompactSelection();
+        }
         mAmbientState.setDozeAmount(dozeAmount);
         updateStackPosition();
         requestChildrenUpdate();
@@ -6610,6 +7086,9 @@ public class NotificationStackScrollLayout
      */
     public void setFractionToShade(float fraction) {
         mAmbientState.setFractionToShade(fraction);
+        if (fraction > 0f) {
+            clearMotoCompactSelection();
+        }
         updateContentHeight();  // Recompute stack height with different section gap.
         requestChildrenUpdate();
     }
@@ -6914,6 +7393,15 @@ public class NotificationStackScrollLayout
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        final int saveCount = mMotoCompactAnimator.prepareCanvas(canvas, child);
+        try {
+            return drawChildWithStackClipping(canvas, child, drawingTime);
+        } finally {
+            if (saveCount >= 0) canvas.restoreToCount(saveCount);
+        }
+    }
+
+    private boolean drawChildWithStackClipping(Canvas canvas, View child, long drawingTime) {
         boolean shouldUseClipping =
                 mShouldUseRoundedRectClipping || mShouldUseNegativeRoundedRectClipping;
         if (mBlurEffect != null) {
@@ -7269,6 +7757,19 @@ public class NotificationStackScrollLayout
                         .animateY()
                         .animateZ()
                         .hasDelays(),
+
+                // ANIMATION_TYPE_LOCKSCREEN_STACK
+                new AnimationFilter()
+                        .animateAlpha()
+                        .animateHeight()
+                        .animateTopInset()
+                        .animateY()
+                        .animateZ()
+                        .animateScale()
+                        .animate(ExpandableNotificationRow.LOCKSCREEN_STACK_CONTENT_ALPHA
+                                .getProperty())
+                        .animate(ExpandableNotificationRow.LOCKSCREEN_STACK_ROUNDNESS
+                                .getProperty()),
         };
 
         static int[] LENGTHS = new int[]{
@@ -7326,6 +7827,9 @@ public class NotificationStackScrollLayout
 
                 // ANIMATION_TYPE_HEADS_UP_CYCLING_IN
                 StackStateAnimator.ANIMATION_DURATION_HEADS_UP_CYCLING,
+
+                // ANIMATION_TYPE_LOCKSCREEN_STACK
+                StackStateAnimator.ANIMATION_DURATION_LOCKSCREEN_STACK,
         };
 
         static final int ANIMATION_TYPE_ADD = 0;
@@ -7346,6 +7850,7 @@ public class NotificationStackScrollLayout
         static final int ANIMATION_TYPE_EVERYTHING = 15;
         static final int ANIMATION_TYPE_HEADS_UP_CYCLING_OUT = 16;
         static final int ANIMATION_TYPE_HEADS_UP_CYCLING_IN = 17;
+        static final int ANIMATION_TYPE_LOCKSCREEN_STACK = 18;
 
         final long eventStartTime;
         final ExpandableView mChangingView;
@@ -7500,6 +8005,7 @@ public class NotificationStackScrollLayout
         @Override
         public boolean canChildBeExpanded(View v) {
             return v instanceof ExpandableNotificationRow
+                    && !((ExpandableNotificationRow) v).isInLockscreenStack()
                     && ((ExpandableNotificationRow) v).isExpandable()
                     && !((ExpandableNotificationRow) v).areGutsExposed()
                     && (mIsExpanded || !((ExpandableNotificationRow) v).isPinned());
