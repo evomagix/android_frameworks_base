@@ -94,6 +94,10 @@ import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.ui.compose.BounceableInfo
 import com.android.systemui.qs.panels.ui.compose.Tooltip
 import com.android.systemui.custom.qs.DriftQsStyle
+import com.android.systemui.qs.shared.style.glassBlurRegion
+import com.android.systemui.qs.shared.style.liquidGlassActive
+import com.android.systemui.qs.shared.style.liquidGlassPress
+import com.android.systemui.qs.shared.style.liquidGlassRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ActiveIconCornerRadius
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ActiveTileCornerRadius
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.InactiveIconCornerRadius
@@ -175,7 +179,7 @@ fun ContentScope.Tile(
                 tile.state.collect { value = it.toIconProvider() }
             }
 
-        val colors = TileDefaults.getColorForState(uiState, iconOnly)
+        val colors = TileDefaults.getColorForState(uiState, iconOnly, tile.spec.spec)
         val hapticsViewModel: TileHapticsViewModel =
             rememberViewModel(traceName = "TileHapticsViewModel") {
                 tileHapticsViewModelFactory.create(tile)
@@ -249,6 +253,17 @@ fun ContentScope.Tile(
                         )
                         .sysuiResTag("tile_expandable")
                         .fillMaxWidth()
+                        .then(
+                            when (DriftQsStyle.panelStyle) {
+                                1 -> Modifier.liquidGlassRim(tileShape, strength = 0.45f)
+                                2 -> Modifier
+                                    .glassBlurRegion(tileShape)
+                                    .liquidGlassRim(tileShape, strength = 1.0f)
+                                    .liquidGlassPress(true)
+                                3 -> Modifier.liquidGlassRim(tileShape, strength = 0.25f)
+                                else -> Modifier
+                            }
+                        )
                         .graphicsLayer {
                             when (DriftQsStyle.tileAnimStyle) {
                                 1 -> {
@@ -622,7 +637,78 @@ private object TileDefaults {
 
     @Composable
     @ReadOnlyComposable
-    fun getColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors {
+    fun getColorForState(
+        uiState: TileUiState,
+        iconOnly: Boolean,
+        spec: String = "",
+    ): TileColors {
+        when (DriftQsStyle.panelStyle) {
+            1 -> { // HyperOS
+                return when (uiState.visualState) {
+                    STATE_ACTIVE -> {
+                        val accent = if (spec.isNotEmpty()) liquidGlassActive(spec)
+                            else MaterialTheme.colorScheme.primary
+                        TileColors(
+                            background = accent,
+                            iconBackground = accent,
+                            label = Color.White,
+                            secondaryLabel = Color.White.copy(alpha = 0.82f),
+                            icon = Color.White,
+                        )
+                    }
+                    STATE_INACTIVE -> TileColors(
+                        background = LocalAndroidColorScheme.current.surfaceEffect1.copy(alpha = 0.72f),
+                        iconBackground = Color.Transparent,
+                        label = MaterialTheme.colorScheme.onSurface,
+                        secondaryLabel = MaterialTheme.colorScheme.onSurfaceVariant,
+                        icon = MaterialTheme.colorScheme.onSurface,
+                    )
+                    else -> unavailableTileColors()
+                }
+            }
+            2 -> { // Liquid Glass
+                return when (uiState.visualState) {
+                    STATE_ACTIVE -> {
+                        val accent = (if (spec.isNotEmpty()) liquidGlassActive(spec)
+                            else MaterialTheme.colorScheme.primary).copy(alpha = 0.76f)
+                        TileColors(
+                            background = accent,
+                            iconBackground = accent,
+                            label = Color.White,
+                            secondaryLabel = Color.White.copy(alpha = 0.85f),
+                            icon = Color.White,
+                        )
+                    }
+                    STATE_INACTIVE -> TileColors(
+                        background = MaterialTheme.colorScheme.surface.copy(alpha = 0.34f),
+                        iconBackground = Color.Transparent,
+                        label = MaterialTheme.colorScheme.onSurface,
+                        secondaryLabel = MaterialTheme.colorScheme.onSurfaceVariant,
+                        icon = MaterialTheme.colorScheme.onSurface,
+                    )
+                    else -> unavailableTileColors()
+                }
+            }
+            3 -> { // Elixir Pastel
+                return when (uiState.visualState) {
+                    STATE_ACTIVE -> TileColors(
+                        background = MaterialTheme.colorScheme.primaryContainer,
+                        iconBackground = MaterialTheme.colorScheme.primaryContainer,
+                        label = MaterialTheme.colorScheme.onPrimaryContainer,
+                        secondaryLabel = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                        icon = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    STATE_INACTIVE -> TileColors(
+                        background = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        iconBackground = Color.Transparent,
+                        label = MaterialTheme.colorScheme.onSurface,
+                        secondaryLabel = MaterialTheme.colorScheme.onSurfaceVariant,
+                        icon = MaterialTheme.colorScheme.onSurface,
+                    )
+                    else -> unavailableTileColors()
+                }
+            }
+        }
         // CustomOS: Classic Quick Settings fills the whole tile with the accent color when
         // it's on (no separate icon circle), like Android 13.
         if (DriftQsStyle.classic) {
@@ -673,6 +759,11 @@ private object TileDefaults {
             1 -> return 50.dp
             2 -> return 16.dp
             3 -> return 4.dp
+        }
+        when (DriftQsStyle.panelStyle) {
+            1 -> return 20.dp
+            2 -> return 26.dp
+            3 -> return 28.dp
         }
         // CustomOS: Classic Quick Settings uses one rounded-rectangle shape for every state.
         if (DriftQsStyle.classic) return ActiveTileCornerRadius

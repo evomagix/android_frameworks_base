@@ -34,6 +34,9 @@ object DriftQsStyle {
         internal set
     var columns by mutableIntStateOf(0)
         internal set
+    /** 0 = Classic (default), 1 = HyperOS, 2 = Liquid Glass, 3 = Elixir Pastel */
+    var panelStyle by mutableIntStateOf(0)
+        internal set
 }
 
 @SysUISingleton
@@ -51,6 +54,7 @@ constructor(
         const val KEY_MEDIA_SQUIGGLY = "custom_qs_media_squiggly"
         const val KEY_TILE_SHAPE = "custom_qs_tile_shape"
         const val KEY_COLUMNS = "custom_qs_columns"
+        const val KEY_PANEL_STYLE = "custom_qs_panel_style"
     }
 
     private val _classic = MutableStateFlow(readBool(KEY_CLASSIC, true))
@@ -84,6 +88,7 @@ constructor(
         val cols = readInt(KEY_COLUMNS, 0)
         _columns.value = cols
         DriftQsStyle.columns = cols
+        DriftQsStyle.panelStyle = readInt(KEY_PANEL_STYLE, 0).coerceIn(0, 3)
     }
 
     init {
@@ -100,6 +105,7 @@ constructor(
             KEY_MEDIA_SQUIGGLY,
             KEY_TILE_SHAPE,
             KEY_COLUMNS,
+            KEY_PANEL_STYLE,
         ).forEach { key ->
             try {
                 secureSettings.registerContentObserverForUserSync(
