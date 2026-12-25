@@ -11964,6 +11964,24 @@ public final class Settings {
         public static final String DOZE_ON_CHARGE = "doze_on_charge";
 
         /**
+         * Whether to enable dark theme on battery saver mode.
+         * @hide
+         */
+        public static final String BATTERY_SAVER_DARK_THEME = "battery_saver_dark_theme";
+
+        /**
+         * Whether to enable clipboard auto clear.
+         * @hide
+         */
+        public static final String CLIPBOARD_AUTO_CLEAR_ENABLED = "clipboard_auto_clear_enabled";
+
+        /**
+         * Timeout length for clipboard auto clear.
+         * @hide
+         */
+        public static final String CLIPBOARD_AUTO_CLEAR_TIMEOUT = "clipboard_auto_clear_timeout";
+
+        /**
          * @hide
          */
         public static final String LOCK_SCREEN_NOTIFICATIONS_BOTTOM_ANCHORED =
