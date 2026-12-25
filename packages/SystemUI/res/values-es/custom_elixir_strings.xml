@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Acción de eliminar en grabación de pantalla -->
+    <string name="screenrecord_delete_label">Eliminar</string>
+    <string name="screenrecord_delete_description">Grabación de pantalla eliminada</string>
+
+    <!-- Aviso al eliminar captura de pantalla -->
+    <string name="delete_screenshot_toast">Captura de pantalla eliminada</string>
+</resources>

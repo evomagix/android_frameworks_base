@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Screen record delete action -->
+    <string name="screenrecord_delete_label">Delete</string>
+    <string name="screenrecord_delete_description">Screen recording deleted</string>
+
+    <!-- Screenshot delete toast -->
+    <string name="delete_screenshot_toast">Screenshot deleted</string>
+</resources>

@@ -583,12 +583,9 @@ final class ColorFade {
                 opacity = level;
                 gamma = 1.0f + 0.8f * (1.0f - level);
             } else {
-                double one_minus_level = 1 - level;
-                double cos = Math.cos(Math.PI * one_minus_level);
-                double sign = cos < 0 ? -1 : 1;
-                opacity = (float) -Math.pow(one_minus_level, 2) + 1;
-                gamma = (float) ((0.5d * sign * Math.pow(cos, 2) + 0.5d) * 0.9d + 0.1d);
-                gamma = 1.f / gamma;
+                // Render default screen-off fade in linear sRGB space (gamma < 0 sentinel)
+                opacity = level;
+                gamma = -1.0f;
             }
             drawFaded(opacity, gamma, scaleX, scaleY);
             if (checkGlErrors("drawFrame")) {

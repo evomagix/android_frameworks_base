@@ -186,6 +186,33 @@ public class PackageInstallerActivity extends Activity {
         viewToEnable.setVisibility(View.VISIBLE);
         viewToEnable.setMovementMethod(new ScrollingMovementMethod());
 
+        TextView versionInfoView = mDialog.findViewById(R.id.install_version_info);
+        if (versionInfoView != null) {
+            String newVersion = (mPkgInfo != null) ? mPkgInfo.versionName : null;
+            String oldVersion = null;
+            if (mAppInfo != null) {
+                try {
+                    PackageInfo existingInfo = mPm.getPackageInfo(
+                            mAppInfo.packageName, PackageManager.PackageInfoFlags.of(0));
+                    if (existingInfo != null) {
+                        oldVersion = existingInfo.versionName;
+                    }
+                } catch (NameNotFoundException ignored) {
+                }
+            }
+            if (!TextUtils.isEmpty(oldVersion) && !TextUtils.isEmpty(newVersion)) {
+                versionInfoView.setText(getString(
+                        R.string.install_version_update_info, oldVersion, newVersion));
+                versionInfoView.setVisibility(View.VISIBLE);
+            } else if (!TextUtils.isEmpty(newVersion)) {
+                versionInfoView.setText(getString(
+                        R.string.install_version_new_info, newVersion));
+                versionInfoView.setVisibility(View.VISIBLE);
+            } else {
+                versionInfoView.setVisibility(View.GONE);
+            }
+        }
+
         CheckBox deleteApkCheckBox = mDialog.findViewById(R.id.delete_apk_checkbox);
         Uri sourceApkUri = getIntent().getParcelableExtra(
                 ApkDeleteHelper.EXTRA_SOURCE_APK_URI, Uri.class);

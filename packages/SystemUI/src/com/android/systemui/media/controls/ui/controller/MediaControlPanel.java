@@ -931,6 +931,17 @@ public class MediaControlPanel {
                 // Bind the album view to the artwork or a transition drawable
                 ImageView albumView = mMediaViewHolder.getAlbumView();
                 albumView.setPadding(0, 0, 0, 0);
+                final boolean frostedMedia = android.provider.Settings.System.getIntForUser(
+                        mContext.getContentResolver(),
+                        "custom_media_frosted_glass",
+                        1,
+                        android.os.UserHandle.USER_CURRENT) != 0;
+                if (frostedMedia && isArtworkBound) {
+                    albumView.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
+                            28f, 28f, android.graphics.Shader.TileMode.CLAMP));
+                } else {
+                    albumView.setRenderEffect(null);
+                }
                 if (updateBackground || colorSchemeChanged
                         || (!mIsArtworkBound && isArtworkBound)) {
                     if (mPrevArtwork == null) {
@@ -1020,8 +1031,19 @@ public class MediaControlPanel {
         Drawable albumArt = getScaledBackground(artworkIcon, width, height);
         GradientDrawable gradient = (GradientDrawable) mContext.getDrawable(
                 R.drawable.qs_media_scrim).mutate();
+        boolean frosted = android.provider.Settings.System.getIntForUser(
+                mContext.getContentResolver(),
+                "custom_media_frosted_glass",
+                1,
+                android.os.UserHandle.USER_CURRENT) != 0;
+        float startAlpha = frosted ? 0.42f : MEDIA_PLAYER_SCRIM_START_ALPHA;
+        float endAlpha = frosted ? 0.62f : MEDIA_PLAYER_SCRIM_END_ALPHA;
+        if (frosted) {
+            int strokePx = Math.max(1, Math.round(mContext.getResources().getDisplayMetrics().density));
+            gradient.setStroke(strokePx, 0x2EFFFFFF);
+        }
         return setupGradientColorOnDrawable(albumArt, gradient, mutableColorScheme,
-                MEDIA_PLAYER_SCRIM_START_ALPHA, MEDIA_PLAYER_SCRIM_END_ALPHA);
+                startAlpha, endAlpha);
     }
 
     private LayerDrawable setupGradientColorOnDrawable(Drawable albumArt, GradientDrawable gradient,

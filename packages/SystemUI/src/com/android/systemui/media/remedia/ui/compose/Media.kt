@@ -18,6 +18,11 @@
 
 package com.android.systemui.media.remedia.ui.compose
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
 import android.util.Log
 import android.view.ViewConfiguration
 import androidx.compose.animation.AnimatedVisibility
@@ -86,6 +91,7 @@ import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -98,6 +104,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
@@ -956,34 +964,80 @@ private fun CardBackground(
     colorScheme: AnimatedColorScheme,
     modifier: Modifier = Modifier,
 ) {
-    Crossfade(targetState = image, modifier = modifier) { imageOrNull ->
+    val context = LocalContext.current
+    var frostedGlass by remember {
+        mutableStateOf(
+            Settings.System.getIntForUser(
+                context.contentResolver,
+                "custom_media_frosted_glass",
+                1,
+                UserHandle.USER_CURRENT,
+            ) != 0
+        )
+    }
+    DisposableEffect(context) {
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    frostedGlass =
+                        Settings.System.getIntForUser(
+                            context.contentResolver,
+                            "custom_media_frosted_glass",
+                            1,
+                            UserHandle.USER_CURRENT,
+                        ) != 0
+                }
+            }
+        context.contentResolver.registerContentObserver(
+            Settings.System.getUriFor("custom_media_frosted_glass"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+
+    val cardModifier =
+        if (frostedGlass) {
+            modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(32.dp))
+        } else {
+            modifier
+        }
+
+    Crossfade(targetState = image, modifier = cardModifier) { imageOrNull ->
         val backgroundImage =
             remember(imageOrNull) { imageOrNull?.let { (it as Icon.Loaded).asImageBitmap() } }
         if (backgroundImage != null) {
             // Loaded art.
             val gradientBaseColor = colorScheme.background
+            val startAlpha = if (frostedGlass) 0.42f else 0.65f
+            val endAlpha = if (frostedGlass) 0.62f else 0.75f
             Image(
                 bitmap = backgroundImage,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier =
-                    Modifier.fillMaxSize().drawWithContent {
-                        // Draw the content (loaded art).
-                        drawContent()
-
-                        if (image != null) {
-                            // Then draw the overlay.
-                            drawRect(
-                                brush =
-                                    Brush.radialGradient(
-                                        0f to gradientBaseColor.copy(alpha = 0.65f),
-                                        1f to gradientBaseColor.copy(alpha = 0.75f),
-                                        center = size.center,
-                                        radius = max(size.width, size.height) / 2,
-                                    )
-                            )
+                    Modifier.fillMaxSize()
+                        .thenIf(frostedGlass) {
+                            Modifier.blur(20.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
                         }
-                    },
+                        .drawWithContent {
+                            // Draw the content (loaded art).
+                            drawContent()
+
+                            if (image != null) {
+                                // Then draw the overlay.
+                                drawRect(
+                                    brush =
+                                        Brush.radialGradient(
+                                            0f to gradientBaseColor.copy(alpha = startAlpha),
+                                            1f to gradientBaseColor.copy(alpha = endAlpha),
+                                            center = size.center,
+                                            radius = max(size.width, size.height) / 2,
+                                        )
+                                )
+                            }
+                        },
             )
         } else {
             // Placeholder.
