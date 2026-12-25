@@ -26,6 +26,9 @@ class AxDynamicBarSettings @Inject constructor(
         const val KEY_KEYGUARD_BATTERY_CHIP_MODE = "ax_dynamic_bar_keyguard_battery_chip_mode"
         const val KEY_COMPACT_NOTIFICATIONS = "ax_dynamic_bar_compact_notifications"
         const val KEY_HAPTICS = "ax_dynamic_bar_haptics"
+        const val KEY_CHIP_MORPH = "ax_dynamic_bar_chip_morph"
+        const val KEY_CHIP_STYLE = "ax_dynamic_bar_chip_style"
+        const val KEY_KEYGUARD_MUSIC_PILL = "ax_dynamic_bar_keyguard_music_pill"
 
         // CustomOS: one on/off Secure setting per event type, e.g. ax_dynamic_bar_event_media
         const val KEY_EVENT_PREFIX = "ax_dynamic_bar_event_"
@@ -52,6 +55,15 @@ class AxDynamicBarSettings @Inject constructor(
 
     private val _hapticsEnabled = MutableStateFlow(true)
     val hapticsEnabled: StateFlow<Boolean> = _hapticsEnabled.asStateFlow()
+
+    private val _chipMorphEnabled = MutableStateFlow(true)
+    val chipMorphEnabled: StateFlow<Boolean> = _chipMorphEnabled.asStateFlow()
+
+    private val _chipStyle = MutableStateFlow(0)
+    val chipStyle: StateFlow<Int> = _chipStyle.asStateFlow()
+
+    private val _isKeyguardMusicPillEnabled = MutableStateFlow(true)
+    val isKeyguardMusicPillEnabled: StateFlow<Boolean> = _isKeyguardMusicPillEnabled.asStateFlow()
 
     private val _disabledEventTypes = MutableStateFlow<Set<String>>(emptySet())
     val disabledEventTypes: StateFlow<Set<String>> = _disabledEventTypes.asStateFlow()
@@ -109,6 +121,24 @@ class AxDynamicBarSettings @Inject constructor(
             settingsObserver,
             UserHandle.USER_ALL,
         )
+        secureSettings.registerContentObserverForUserSync(
+            KEY_CHIP_MORPH,
+            false,
+            settingsObserver,
+            UserHandle.USER_ALL,
+        )
+        secureSettings.registerContentObserverForUserSync(
+            KEY_CHIP_STYLE,
+            false,
+            settingsObserver,
+            UserHandle.USER_ALL,
+        )
+        secureSettings.registerContentObserverForUserSync(
+            KEY_KEYGUARD_MUSIC_PILL,
+            false,
+            settingsObserver,
+            UserHandle.USER_ALL,
+        )
         for (typeId in EVENT_TYPE_IDS.values) {
             secureSettings.registerContentObserverForUserSync(
                 KEY_EVENT_PREFIX + typeId,
@@ -136,6 +166,12 @@ class AxDynamicBarSettings @Inject constructor(
             secureSettings.getIntForUser(KEY_COMPACT_NOTIFICATIONS, 1, UserHandle.USER_CURRENT) == 1
         _hapticsEnabled.value =
             secureSettings.getIntForUser(KEY_HAPTICS, 1, UserHandle.USER_CURRENT) == 1
+        _chipMorphEnabled.value =
+            secureSettings.getIntForUser(KEY_CHIP_MORPH, 1, UserHandle.USER_CURRENT) == 1
+        _chipStyle.value =
+            secureSettings.getIntForUser(KEY_CHIP_STYLE, 0, UserHandle.USER_CURRENT)
+        _isKeyguardMusicPillEnabled.value =
+            secureSettings.getIntForUser(KEY_KEYGUARD_MUSIC_PILL, 1, UserHandle.USER_CURRENT) == 1
 
         val json = secureSettings.getStringForUser(KEY_EVENTS, UserHandle.USER_CURRENT) ?: ""
         val jsonDisabled: Set<String> =

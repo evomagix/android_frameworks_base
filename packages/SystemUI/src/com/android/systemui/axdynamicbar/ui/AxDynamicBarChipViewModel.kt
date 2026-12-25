@@ -2,6 +2,7 @@ package com.android.systemui.axdynamicbar.ui
 
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.ui.geometry.Rect
 
 import android.content.Context
 import com.android.systemui.animation.Expandable
@@ -93,6 +94,9 @@ constructor(
     val isEnabled: StateFlow<Boolean> = interactor.settings.isEnabled
     val isKeyguardEnabled: StateFlow<Boolean> = interactor.settings.isKeyguardEnabled
     val keyguardBatteryChipMode: StateFlow<Int> = interactor.settings.keyguardBatteryChipMode
+    val isKeyguardMusicPillEnabled: StateFlow<Boolean> = interactor.settings.isKeyguardMusicPillEnabled
+    val chipStyle: StateFlow<Int> = interactor.settings.chipStyle
+    val chipMorphEnabled: StateFlow<Boolean> = interactor.settings.chipMorphEnabled
     val hapticsEnabled: StateFlow<Boolean> = interactor.settings.hapticsEnabled
 
     fun performTapHaptic(view: View) {
@@ -182,6 +186,18 @@ constructor(
 
     fun updateKeyguardCarrierText(text: String) {
         _keyguardCarrierText.value = text
+    }
+
+    /** Hides the keyguard indication text while the chip is drawn in its place. */
+    fun setKeyguardIndicationSuppressed(suppressed: Boolean) {
+        keyguardIndicationController.setSuppressIndication(suppressed)
+    }
+
+    private val _chipBoundsOnScreen = MutableStateFlow<Rect?>(null)
+    val chipBoundsOnScreen: StateFlow<Rect?> = _chipBoundsOnScreen.asStateFlow()
+
+    fun updateChipBounds(bounds: Rect) {
+        if (bounds.width > 0f && bounds.height > 0f) _chipBoundsOnScreen.value = bounds
     }
 
     private val _chipCenterXFraction = MutableStateFlow(0.5f)
