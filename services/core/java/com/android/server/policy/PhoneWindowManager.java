@@ -138,6 +138,7 @@ import android.app.PendingIntent;
 import android.app.ProgressDialog;
 import android.app.SearchManager;
 import android.app.UiModeManager;
+import android.app.contextualsearch.ContextualSearchManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
@@ -262,6 +263,7 @@ import com.android.server.SystemServiceManager;
 import com.android.server.UiThread;
 import com.android.server.input.InputManagerInternal;
 import com.android.server.inputmethod.InputMethodManagerInternal;
+import com.android.server.pm.LauncherAppsService.LauncherAppsServiceInternal;
 import com.android.server.pm.UserManagerInternal;
 import com.android.server.policy.keyguard.KeyguardServiceDelegate;
 import com.android.server.statusbar.StatusBarManagerInternal;
@@ -2314,12 +2316,17 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 return false;
             case PLAY_PAUSE_MUSIC:
             case CYCLE_RINGER_MODE:
+            case SILENCE_CALL:
                 return true;
             case LAUNCH_CAMERA:
             case SLEEP:
             case SCREENSHOT:
             case PARTIAL_SCREENSHOT:
+            case POWER_MENU:
                 return isScreenOn();
+            case CONTEXTUAL_SEARCH:
+            case LAUNCH_APP:
+                return isScreenOn() && !keyguardOn();
             default:
                 return !keyguardOn();
         }
@@ -2327,10 +2334,19 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
     private void performKeyAction(Action action, KeyEvent event) {
         // By default, pass INVOCATION_TYPE_UNKNOWN to launch assistant.
-        performKeyAction(action, event, AssistUtils.INVOCATION_TYPE_UNKNOWN);
+        performKeyAction(action, event, null, AssistUtils.INVOCATION_TYPE_UNKNOWN);
     }
 
     private void performKeyAction(Action action, KeyEvent event, int assistInvocationType) {
+        performKeyAction(action, event, null, assistInvocationType);
+    }
+
+    private void performKeyAction(Action action, KeyEvent event, String actionSetting) {
+        performKeyAction(action, event, actionSetting, AssistUtils.INVOCATION_TYPE_UNKNOWN);
+    }
+
+    private void performKeyAction(Action action, KeyEvent event, String actionSetting,
+            int assistInvocationType) {
         switch (action) {
             case NOTHING:
                 break;
@@ -2384,8 +2400,95 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             case CYCLE_RINGER_MODE:
                 cycleRingerMode();
                 break;
+            case POWER_MENU:
+                showGlobalActions();
+                break;
+            case CONTEXTUAL_SEARCH:
+                startContextualSearch();
+                break;
+            case SILENCE_CALL:
+                silenceIncomingCall();
+                break;
+            case LAUNCH_APP:
+                launchAppForKeyAction(actionSetting);
+                break;
             default:
                 break;
+        }
+    }
+
+    private void startContextualSearch() {
+        final ContextualSearchManager csm =
+                mContext.getSystemService(ContextualSearchManager.class);
+        if (csm == null) {
+            Slog.w(TAG, "Contextual search is not available");
+            return;
+        }
+        try {
+            csm.startContextualSearch(ContextualSearchManager.ENTRYPOINT_SYSTEM_ACTION);
+        } catch (Exception e) {
+            Slog.w(TAG, "Failed to start contextual search", e);
+        }
+    }
+
+    private void silenceIncomingCall() {
+        final TelecomManager telecomManager = getTelecommService();
+        if (telecomManager != null && telecomManager.isRinging()) {
+            telecomManager.silenceRinger();
+        }
+    }
+
+    private void launchAppForKeyAction(String actionSetting) {
+        if (actionSetting == null) {
+            return;
+        }
+        final ContentResolver resolver = mContext.getContentResolver();
+        final String app = LineageSettings.System.getStringForUser(resolver,
+                org.lineageos.internal.util.DeviceKeysConstants.getLaunchAppSetting(actionSetting),
+                mCurrentUserId);
+        final ComponentName component =
+                TextUtils.isEmpty(app) ? null : ComponentName.unflattenFromString(app);
+        if (component == null) {
+            Slog.w(TAG, "No app to open set for " + actionSetting);
+            return;
+        }
+        final String shortcutId = LineageSettings.System.getStringForUser(resolver,
+                org.lineageos.internal.util.DeviceKeysConstants.getLaunchShortcutSetting(actionSetting),
+                mCurrentUserId);
+
+        final ActivityOptions options = ActivityOptions.makeBasic();
+        options.setDisallowEnterPictureInPictureWhileLaunching(true);
+        options.setRotationAnimationHint(WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT);
+        options.setPendingIntentBackgroundActivityStartMode(
+                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
+
+        final long token = Binder.clearCallingIdentity();
+        try {
+            if (!TextUtils.isEmpty(shortcutId)) {
+                final LauncherAppsServiceInternal launcherApps =
+                        LocalServices.getService(LauncherAppsServiceInternal.class);
+                try {
+                    if (launcherApps != null && launcherApps.startShortcut(Process.myUid(),
+                            Process.myPid(), mContext.getOpPackageName(),
+                            component.getPackageName(), null /* featureId */, shortcutId,
+                            null /* sourceBounds */, options.toBundle(), mCurrentUserId)) {
+                        return;
+                    }
+                } catch (Exception e) {
+                    Slog.w(TAG, "Failed to start shortcut " + shortcutId, e);
+                }
+            }
+            final Intent intent = new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setComponent(component)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            mContext.startActivityAsUser(intent, options.toBundle(),
+                    UserHandle.of(mCurrentUserId));
+        } catch (Exception e) {
+            Slog.w(TAG, "Failed to open " + component.flattenToShortString(), e);
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
     }
 
