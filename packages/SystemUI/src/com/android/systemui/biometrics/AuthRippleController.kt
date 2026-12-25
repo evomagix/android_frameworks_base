@@ -17,25 +17,31 @@
 package com.android.systemui.biometrics
 
 import android.content.Context
+import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.PointF
 import android.hardware.biometrics.BiometricFingerprintConstants
 import android.hardware.biometrics.BiometricSourceType
+import android.os.UserHandle
+import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.annotation.VisibleForTesting
-import androidx.lifecycle.repeatOnLifecycle
 import com.android.keyguard.KeyguardUpdateMonitor
 import com.android.keyguard.KeyguardUpdateMonitorCallback
 import com.android.keyguard.logging.KeyguardLogger
+import com.android.systemui.biometrics.WaterRippleView
 import com.android.settingslib.Utils
 import com.android.systemui.CoreStartable
 import com.android.systemui.biometrics.data.repository.FacePropertyRepository
 import com.android.systemui.biometrics.shared.model.UdfpsOverlayParams
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.deviceentry.domain.interactor.AuthRippleInteractor
 import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
-import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -50,6 +56,9 @@ import com.android.systemui.util.ViewController
 import java.io.PrintWriter
 import javax.inject.Inject
 import javax.inject.Provider
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Controls two ripple effects:
@@ -76,6 +85,9 @@ constructor(
     private val logger: KeyguardLogger,
     private val authRippleInteractor: AuthRippleInteractor,
     private val facePropertyRepository: FacePropertyRepository,
+    @Application private val applicationScope: CoroutineScope,
+    @Main private val mainDispatcher: CoroutineDispatcher,
+    private val windowManager: WindowManager,
     rippleView: AuthRippleView?,
 ) : ViewController<AuthRippleView>(rippleView), CoreStartable {
 
@@ -86,68 +98,143 @@ constructor(
     private var udfpsController: UdfpsController? = null
     private var udfpsRadius: Float = -1f
 
-    override fun start() {
-        init()
-    }
+    private val isRippleEnabled: Boolean
+        get() =
+            Settings.System.getIntForUser(
+                context.contentResolver,
+                Settings.System.ENABLE_RIPPLE_EFFECT,
+                1,
+                UserHandle.USER_CURRENT,
+            ) == 1 &&
+                Settings.Secure.getIntForUser(
+                    context.contentResolver,
+                    "custom_unlock_ripple_effect",
+                    1,
+                    UserHandle.USER_CURRENT,
+                ) == 1
 
-    init {
+    private val unlockAnimation: Int
+        get() {
+            val legacy = Settings.System.getIntForUser(context.contentResolver,
+                Settings.System.LOCKSCREEN_WATER_RIPPLE_ENABLED, 0, UserHandle.USER_CURRENT)
+            val selected = Settings.System.getIntForUser(context.contentResolver,
+                Settings.System.LOCKSCREEN_UNLOCK_ANIMATION, if (legacy == 1) 1 else 0,
+                UserHandle.USER_CURRENT)
+            return if (selected in 0..GlowRippleShader.EFFECT_RAINBOW_GLOW) selected else 0
+        }
+
+    private val isUnlockEffectHfr: Boolean
+        get() = Settings.System.getIntForUser(context.contentResolver,
+            Settings.System.LOCKSCREEN_UNLOCK_EFFECT_HFR, 0, UserHandle.USER_CURRENT) == 1
+
+    private val isWaterRippleFullscreen: Boolean
+        get() = Settings.System.getIntForUser(context.contentResolver,
+            Settings.System.LOCKSCREEN_WATER_RIPPLE_FULLSCREEN, 0, UserHandle.USER_CURRENT) == 1
+
+    override fun start() {
+        // The command doesn't depend on the view, so it is always available for testing the ripple
+        // with `adb shell cmd statusbar auth-ripple`, even if the view isn't attached.
+        commandRegistry.registerCommand("auth-ripple") { AuthRippleCommand() }
+        Log.d(
+            TAG,
+            "start: view=${Integer.toHexString(mView.hashCode())} viewAttached=$isAttachedToWindow",
+        )
+        hostRippleViewInOverlay()
+        init()
+
+        // Listen for unlock events for as long as SystemUI runs. They used to be collected only
+        // while the ripple view was attached, which silently stopped the ripple whenever that
+        // lifecycle never started. The ripple view itself is only drawn on once it is attached.
         if (!SceneContainerFlag.isEnabled) {
-            rippleView?.repeatWhenAttached {
-                repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.CREATED) {
-                    authRippleInteractor.showUnlockRipple.collect { biometricUnlockSource ->
-                        if (biometricUnlockSource == BiometricUnlockSource.FINGERPRINT_SENSOR) {
-                            showUnlockRippleInternal(BiometricSourceType.FINGERPRINT)
-                        } else {
-                            showUnlockRippleInternal(BiometricSourceType.FACE)
-                        }
+            applicationScope.launch(mainDispatcher) {
+                Log.d(TAG, "collecting unlock ripple events")
+                authRippleInteractor.showUnlockRipple.collect { biometricUnlockSource ->
+                    Log.d(TAG, "unlock ripple event: source=$biometricUnlockSource")
+                    if (biometricUnlockSource == BiometricUnlockSource.FINGERPRINT_SENSOR) {
+                        showUnlockRippleInternal(BiometricSourceType.FINGERPRINT)
+                    } else {
+                        showUnlockRippleInternal(BiometricSourceType.FACE)
                     }
                 }
             }
         }
     }
 
+    /**
+     * The ripple view inflated into the notification shade window is never attached to that window
+     * on this build, so it can't draw (it isn't hardware accelerated and gets no attach callbacks).
+     * Move it into an overlay window of its own, like the wired charging ripple, which attaches
+     * reliably. The view is GONE until an animation starts, so the window has no surface until then.
+     */
+    private fun hostRippleViewInOverlay() {
+        val overlayParams =
+            WindowManager.LayoutParams().apply {
+                width = WindowManager.LayoutParams.MATCH_PARENT
+                height = WindowManager.LayoutParams.MATCH_PARENT
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                format = PixelFormat.TRANSLUCENT
+                type = WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG
+                fitInsetsTypes = 0 // Ignore insets from all system bars
+                title = "Auth Ripple"
+                packageName = sysuiContext.opPackageName
+                flags =
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                setTrustedOverlay()
+            }
+        try {
+            (mView.parent as? ViewGroup)?.removeView(mView)
+            windowManager.addView(mView, overlayParams)
+            Log.d(TAG, "hosting the ripple view in an overlay window")
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to host the ripple view in an overlay window", e)
+        }
+    }
+
     @VisibleForTesting
     public override fun onViewAttached() {
+        Log.d(TAG, "onViewAttached")
         authController.addCallback(authControllerCallback)
         updateRippleColor()
         updateUdfpsDependentParams()
         udfpsController?.addCallback(udfpsControllerCallback)
         configurationController.addCallback(configurationChangedListener)
         keyguardUpdateMonitor.registerCallback(keyguardUpdateMonitorCallback)
-        commandRegistry.registerCommand("auth-ripple") { AuthRippleCommand() }
     }
 
     @VisibleForTesting
     public override fun onViewDetached() {
+        Log.d(TAG, "onViewDetached")
         udfpsController?.removeCallback(udfpsControllerCallback)
         authController.removeCallback(authControllerCallback)
         keyguardUpdateMonitor.removeCallback(keyguardUpdateMonitorCallback)
         configurationController.removeCallback(configurationChangedListener)
-        commandRegistry.unregisterCommand("auth-ripple")
 
+        mView.cancelUnlockedRipple()
         notificationShadeWindowController.setForcePluginOpen(false, this)
     }
 
     private fun showUnlockRippleInternal(biometricSourceType: BiometricSourceType) {
-        val rippleEnabled =
-            android.provider.Settings.Secure.getIntForUser(
-                sysuiContext.contentResolver,
-                "custom_unlock_ripple_effect",
-                1,
-                android.os.UserHandle.USER_CURRENT,
-            ) == 1
-        if (!rippleEnabled) {
-            return
-        }
         val keyguardNotShowing = !keyguardStateController.isShowing
         val unlockNotAllowed =
             !keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(biometricSourceType)
-        if (keyguardNotShowing || unlockNotAllowed) {
+        if (keyguardNotShowing || unlockNotAllowed || !isRippleEnabled) {
+            Log.d(
+                TAG,
+                "not showing unlock ripple: keyguardNotShowing=$keyguardNotShowing " +
+                    "unlockNotAllowed=$unlockNotAllowed rippleEnabled=$isRippleEnabled",
+            )
             logger.notShowingUnlockRipple(keyguardNotShowing, unlockNotAllowed)
             return
         }
 
         updateSensorLocation()
+        Log.d(
+            TAG,
+            "showing unlock ripple: source=$biometricSourceType animation=$unlockAnimation " +
+                "fingerprintSensor=$fingerprintSensorLocation faceSensor=$faceSensorLocation",
+        )
         if (biometricSourceType == BiometricSourceType.FINGERPRINT) {
             fingerprintSensorLocation?.let {
                 mView.setFingerprintSensorLocation(it, udfpsRadius)
@@ -183,13 +270,31 @@ constructor(
         }
     }
 
-    private fun showUnlockedRipple() {
+    private fun showUnlockedRipple(animation: Int = unlockAnimation) {
+        if (!isRippleEnabled) return
         notificationShadeWindowController.setForcePluginOpen(true, this)
 
-        mView.startUnlockedRipple(
-            /* end runnable */
-            Runnable { notificationShadeWindowController.setForcePluginOpen(false, this) }
-        )
+        Log.d(TAG, "playing unlock animation=$animation")
+        val onEnd = Runnable { notificationShadeWindowController.setForcePluginOpen(false, this) }
+        if (
+            animation == WaterRippleView.EFFECT_WATER ||
+                animation == WaterRippleView.EFFECT_WATERCOLOR
+        ) {
+            mView.startWaterUnlockedRipple(
+                onEnd,
+                animation,
+                highFrameRate = isUnlockEffectHfr,
+                fullscreen = isWaterRippleFullscreen,
+            )
+        } else if (GlowRippleShader.isGlowEffect(animation)) {
+            mView.startGlowUnlockedRipple(
+                onEnd,
+                rainbow = animation == GlowRippleShader.EFFECT_RAINBOW_GLOW,
+                highFrameRate = isUnlockEffectHfr,
+            )
+        } else {
+            mView.startUnlockedRipple(onEnd)
+        }
     }
 
     fun updateSensorLocation() {
@@ -213,6 +318,20 @@ constructor(
 
     private val keyguardUpdateMonitorCallback =
         object : KeyguardUpdateMonitorCallback() {
+            override fun onStartedGoingToSleep(why: Int) {
+                // Don't leave an unlock effect running over the screen that turned off.
+                mView.cancelUnlockedRipple()
+            }
+
+            override fun onKeyguardVisibilityChanged(visible: Boolean) {
+                // Relocking must not leave the previous unlock effect above the keyguard.
+                if (visible) mView.cancelUnlockedRipple()
+            }
+
+            override fun onUserSwitching(userId: Int) {
+                mView.cancelUnlockedRipple()
+            }
+
             override fun onBiometricAuthenticated(
                 userId: Int,
                 biometricSourceType: BiometricSourceType,
@@ -289,7 +408,8 @@ constructor(
         object : UdfpsController.Callback {
             override fun onFingerDown() {
                 // only show dwell ripple for device entry
-                if (keyguardUpdateMonitor.isFingerprintDetectionRunning) {
+                if (keyguardUpdateMonitor.isFingerprintDetectionRunning &&
+                        udfpsController?.isAnimationEnabled() == false) {
                     if (SceneContainerFlag.isEnabled) {
                         authRippleInteractor.sendAuthRippleEvent(
                             AuthRippleInteractor.AuthRippleEvent.PulseOut
@@ -305,7 +425,7 @@ constructor(
                     authRippleInteractor.sendAuthRippleEvent(
                         AuthRippleInteractor.AuthRippleEvent.Retract
                     )
-                } else {
+                } else if (udfpsController?.isAnimationEnabled() == false) {
                     mView.retractDwellRipple()
                 }
             }
@@ -409,9 +529,63 @@ constructor(
                         }
                     }
 
+                    "preview" -> {
+                        val style = args.getOrNull(1)?.toIntOrNull()
+                        val x = args.getOrNull(2)?.toIntOrNull()
+                        val y = args.getOrNull(3)?.toIntOrNull()
+                        if (
+                            (args.size != 2 && args.size != 4) ||
+                                style == null ||
+                                style !in 0..GlowRippleShader.EFFECT_RAINBOW_GLOW ||
+                                (args.size == 4 && (x == null || y == null))
+                        ) {
+                            invalidCommand(pw)
+                            return
+                        }
+                        if (SceneContainerFlag.isEnabled) {
+                            pw.println("preview is not supported with the scene container")
+                            return
+                        }
+                        updateSensorLocation()
+                        val location =
+                            if (x != null && y != null) {
+                                Point(x, y)
+                            } else {
+                                fingerprintSensorLocation
+                                    ?: Point(
+                                        displayMetrics.widthPixels / 2,
+                                        displayMetrics.heightPixels * 4 / 5,
+                                    )
+                            }
+                        mView.setSensorLocation(location)
+                        pw.println("preview style=$style sensorLocation=$location")
+                        showUnlockedRipple(style)
+                    }
+
+                    "status" -> dumpViewStatus(pw)
+
                     else -> invalidCommand(pw)
                 }
             }
+        }
+
+        private fun dumpViewStatus(pw: PrintWriter) {
+            pw.println("sceneContainer=${SceneContainerFlag.isEnabled}")
+            var view: android.view.View? = mView
+            var depth = 0
+            while (view != null && depth < 12) {
+                pw.println(
+                    "  ".repeat(depth) +
+                        "${view.javaClass.simpleName}@${Integer.toHexString(view.hashCode())} " +
+                        "attached=${view.isAttachedToWindow} visibility=${view.visibility} " +
+                        "size=${view.width}x${view.height} " +
+                        "windowToken=${view.windowToken != null} " +
+                        "hwAccelerated=${view.isHardwareAccelerated}"
+                )
+                view = view.parent as? android.view.View
+                depth++
+            }
+            pw.println("rootView=${mView.rootView.javaClass.simpleName}")
         }
 
         override fun help(pw: PrintWriter) {
@@ -421,6 +595,9 @@ constructor(
             pw.println("  fingerprint")
             pw.println("  face")
             pw.println("  custom <x-location: int> <y-location: int>")
+            pw.println("  preview <style: 0..4> [x-location: int y-location: int]")
+            pw.println("    0=default, 1=water, 2=watercolor, 3=glow wave, 4=rainbow glow")
+            pw.println("  status")
         }
 
         private fun invalidCommand(pw: PrintWriter) {

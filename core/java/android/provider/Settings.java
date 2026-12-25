@@ -7001,6 +7001,39 @@ public final class Settings {
         public static final String THREE_FINGER_GESTURE = "three_finger_gesture";
 
         /**
+         * Master switch for biometric unlock ripple animations.
+         * @hide
+         */
+        public static final String ENABLE_RIPPLE_EFFECT = "enable_ripple_effect";
+
+        /**
+         * Legacy toggle for water ripple unlock animation.
+         * @hide
+         */
+        public static final String LOCKSCREEN_WATER_RIPPLE_ENABLED =
+                "lockscreen_water_ripple_enabled";
+
+        /**
+         * Fingerprint unlock animation: 0 = platform ripple (default), 1 = water, 2 = watercolor,
+         * 3 = glow ripple wave, 4 = rainbow glow with micro particles.
+         * @hide
+         */
+        public static final String LOCKSCREEN_UNLOCK_ANIMATION = "lockscreen_unlock_animation";
+
+        /**
+         * Animate custom unlock effects at display high refresh rate. Default is 0 (60 Hz).
+         * @hide
+         */
+        public static final String LOCKSCREEN_UNLOCK_EFFECT_HFR = "lockscreen_unlock_effect_hfr";
+
+        /**
+         * Let water waves cross the screen and dissipate beyond its edges. Default is 0.
+         * @hide
+         */
+        public static final String LOCKSCREEN_WATER_RIPPLE_FULLSCREEN =
+                "lockscreen_water_ripple_fullscreen";
+
+        /**
          * These are all public system settings
          *
          * @hide
