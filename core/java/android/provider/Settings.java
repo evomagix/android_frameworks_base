@@ -11958,6 +11958,12 @@ public final class Settings {
                 "lock_screen_moto_compact_notifications";
 
         /**
+         * Whether to enable Always-on-Display only while the device is charging.
+         * @hide
+         */
+        public static final String DOZE_ON_CHARGE = "doze_on_charge";
+
+        /**
          * @hide
          */
         public static final String LOCK_SCREEN_NOTIFICATIONS_BOTTOM_ANCHORED =
