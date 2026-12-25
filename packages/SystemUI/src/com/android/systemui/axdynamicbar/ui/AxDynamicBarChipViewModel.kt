@@ -1,5 +1,8 @@
 package com.android.systemui.axdynamicbar.ui
 
+import android.view.HapticFeedbackConstants
+import android.view.View
+
 import android.content.Context
 import com.android.systemui.animation.Expandable
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarInteractor
@@ -90,6 +93,13 @@ constructor(
     val isEnabled: StateFlow<Boolean> = interactor.settings.isEnabled
     val isKeyguardEnabled: StateFlow<Boolean> = interactor.settings.isKeyguardEnabled
     val keyguardBatteryChipMode: StateFlow<Int> = interactor.settings.keyguardBatteryChipMode
+    val hapticsEnabled: StateFlow<Boolean> = interactor.settings.hapticsEnabled
+
+    fun performTapHaptic(view: View) {
+        if (hapticsEnabled.value) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        }
+    }
 
     val keyguardBatteryInfo: StateFlow<KeyguardBatteryInfo> =
         combine(

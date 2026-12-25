@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.dimensionResource
 import com.android.compose.animation.Expandable
@@ -108,6 +109,7 @@ fun AxDynamicBarChip(
     }
 
     val touchSlop = LocalViewConfiguration.current.touchSlop
+    val hostView = LocalView.current
     val expandableController = rememberExpandableController(color = Color.Transparent, shape = ChipShape)
     var currentExpandable by remember { mutableStateOf<SystemUiExpandable?>(null) }
 
@@ -139,6 +141,7 @@ fun AxDynamicBarChip(
                             } else if (!decided) {
 
                                 change.consume()
+                                viewModel.performTapHaptic(hostView)
                                 if (viewModel.chipTapClosesPanel(down.uptimeMillis)) {
                                     viewModel.statusBarExpansion.collapse()
                                 } else {

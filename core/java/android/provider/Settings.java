@@ -11982,6 +11982,12 @@ public final class Settings {
         public static final String CLIPBOARD_AUTO_CLEAR_TIMEOUT = "clipboard_auto_clear_timeout";
 
         /**
+         * Whether tapping Dynamic Bar chips or panel buttons performs haptic feedback.
+         * @hide
+         */
+        public static final String AX_DYNAMIC_BAR_HAPTICS = "ax_dynamic_bar_haptics";
+
+        /**
          * @hide
          */
         public static final String LOCK_SCREEN_NOTIFICATIONS_BOTTOM_ANCHORED =

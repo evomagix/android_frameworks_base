@@ -57,6 +57,7 @@ import com.android.systemui.shared.recents.utilities.Utilities
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.ExpandedMaxWidth
 import com.android.systemui.axdynamicbar.shared.LocalBlurAlpha
+import com.android.systemui.axdynamicbar.shared.ProvideIslandHaptics
 import com.android.systemui.axdynamicbar.shared.SpaceLg
 import com.android.systemui.axdynamicbar.ui.compose.ExpandedIslandContent
 import com.android.systemui.axdynamicbar.ui.compose.NotificationAlertCard
@@ -176,7 +177,13 @@ constructor(
         val topInsetPx = maxOf(statusBarTop, cutoutTop)
 
         val view = ComposeView(context).apply {
-            setContent { PlatformTheme { OverlayContent(viewModel, topInsetPx) } }
+            setContent {
+                PlatformTheme {
+                    ProvideIslandHaptics(viewModel.hapticsEnabled) {
+                        OverlayContent(viewModel, topInsetPx)
+                    }
+                }
+            }
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_OUTSIDE -> {
