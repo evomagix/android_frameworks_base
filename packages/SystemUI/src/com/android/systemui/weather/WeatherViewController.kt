@@ -119,9 +119,10 @@ class WeatherViewController(
             OmniJawsClient.get().queryWeather(context)
             weatherInfo = OmniJawsClient.get().weatherInfo
             weatherInfo?.let { info ->
-                weatherIcon.setImageDrawable(
-                    OmniJawsClient.get().getWeatherConditionImage(context,
-                    info.conditionCode))
+                val iconDrawable = OmniJawsClient.get().getWeatherConditionImage(
+                    context, info.conditionCode)
+                weatherIcon.setImageDrawable(iconDrawable)
+                weatherIcon.visibility = if (iconDrawable != null) View.VISIBLE else View.GONE
                 weatherTemp.text = buildWeatherText(info)
                 weatherTemp.isSelected = true
             }

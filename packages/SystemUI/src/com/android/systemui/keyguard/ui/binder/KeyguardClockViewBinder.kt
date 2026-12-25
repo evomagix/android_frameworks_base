@@ -95,6 +95,7 @@ object KeyguardClockViewBinder {
                                     viewModel.clockSize.value,
                                 )
                                 applyConstraints(clockSection, keyguardRootView, true)
+                                LockscreenClockTextEffects.apply(keyguardRootView.context, currentClock)
                                 currentClock?.apply { eventListeners.fire { onChangeComplete() } }
                             }
                         }
@@ -190,6 +191,14 @@ object KeyguardClockViewBinder {
             }
 
         disposables +=
+            LockscreenClockTextEffects.observe(keyguardRootView.context) {
+                LockscreenClockTextEffects.apply(
+                    keyguardRootView.context,
+                    viewModel.currentClock.value,
+                )
+            }
+
+        disposables +=
             keyguardRootView.repeatWhenAttached {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     viewModel.currentClock.collect { currentClock ->
@@ -197,6 +206,7 @@ object KeyguardClockViewBinder {
                             // Reapply existing theme
                             smallClock.run { events.onThemeChanged(theme) }
                             largeClock.run { events.onThemeChanged(theme) }
+                            LockscreenClockTextEffects.apply(keyguardRootView.context, this)
                         }
                     }
                 }
