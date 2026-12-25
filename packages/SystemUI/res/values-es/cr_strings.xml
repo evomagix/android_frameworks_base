@@ -269,4 +269,10 @@
     <string name="kg_glance_alarm_now">ahora</string>
     <string name="kg_glance_alarm_in_mins">en %1$d min</string>
     <string name="kg_glance_alarm_in_hours_mins">en %1$dh %2$dm</string>
+
+    <!-- Animaciones de carga al enchufar -->
+    <string name="charging_style_normal">Cargando</string>
+    <string name="charging_style_fast">Carga rápida</string>
+    <string name="charging_style_super">Carga ultrarrápida</string>
+    <string name="charging_style_watts"><xliff:g id="state" example="Carga rápida">%1$s</xliff:g> \u00b7 <xliff:g id="watts" example="33">%2$d</xliff:g> W</string>
 </resources>
