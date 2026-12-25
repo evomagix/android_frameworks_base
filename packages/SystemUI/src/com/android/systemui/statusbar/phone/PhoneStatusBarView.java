@@ -405,24 +405,19 @@ public class PhoneStatusBarView extends FrameLayout {
     private android.database.ContentObserver mBatteryBarObserver;
     private android.content.BroadcastReceiver mBatteryBarReceiver;
     private android.widget.ImageView mCustomLogoView;
-    private boolean mIsKeyguardShowing = false;
+    private boolean mIsKeyguardShowing = true;
     private int mCustomLogoStyle = 0;
     private boolean mCustomLogoAccent = false;
     private int mLastLogoTint = 0;
 
-
+    /**
+     * Driven by HomeStatusBarViewBinder based on HomeStatusBarViewModel visibility so the
+     * CustomOS status bar logo hides cleanly on keyguard, AOD, shade and heads-up overlays.
+     */
     public void setKeyguardShowing(boolean showing) {
         if (mIsKeyguardShowing == showing) return;
         mIsKeyguardShowing = showing;
         updateCustomLogoSettings();
-    }
-
-    @Override
-    protected void onVisibilityChanged(android.view.View changedView, int visibility) {
-        super.onVisibilityChanged(changedView, visibility);
-        if (changedView == this && mCustomLogoView != null) {
-            setKeyguardShowing(visibility != View.VISIBLE);
-        }
     }
 
     private void ensureCustomLogoView() {

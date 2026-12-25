@@ -46,12 +46,14 @@ import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationSt
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState.RunningChipAnim
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel
+import com.android.systemui.statusbar.phone.PhoneStatusBarView
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController
 import com.android.systemui.statusbar.policy.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import lineageos.providers.LineageSettings
@@ -285,6 +287,23 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                 )
                 launch {
                     viewModel.shouldShowOperatorNameView.collect { operatorNameView.isVisible = it }
+                }
+
+                // CustomOS: hide the left status bar logo whenever the home status bar is hidden
+                // (lockscreen/keyguard, AOD, shade) or when a heads-up notification pins start side.
+                if (view is PhoneStatusBarView) {
+                    launch {
+                        combine(
+                                viewModel.isClockVisible,
+                                viewModel.hideStartSideContentForHeadsUp,
+                            ) { clockVis, hideForHun ->
+                                clockVis.visibility == View.VISIBLE && !hideForHun
+                            }
+                            .distinctUntilChanged()
+                            .collect { showHomeLogo ->
+                                view.setKeyguardShowing(!showHomeLogo)
+                            }
+                    }
                 }
 
                 if (!ClockModernization.isEnabled) {
