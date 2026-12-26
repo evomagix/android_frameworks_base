@@ -1881,9 +1881,6 @@ public class DisplayPolicy {
      */
     public void switchUser() {
         updateCurrentUserResources();
-        if (mSettingsObserver != null) {
-            updateSettings();
-        }
         updateForceShowNavBarSettings();
     }
 
