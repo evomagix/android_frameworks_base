@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.pipeline.mobile.data.model
 
 import android.os.ParcelUuid
+import android.telephony.SubscriptionManager.INVALID_SIM_SLOT_INDEX
 import android.telephony.SubscriptionManager.ProfileClass
 
 /**
@@ -52,5 +53,8 @@ data class SubscriptionModel(
     val carrierName: String,
 
     /** Allow us to filter out PROVISIONING profiles. See [SubscriptionInfo.getProfileClass] */
-    @ProfileClass val profileClass: Int
+    @ProfileClass val profileClass: Int,
+
+    /** Physical SIM slot index (0-based), or [INVALID_SIM_SLOT_INDEX] if unavailable. */
+    val simSlotIndex: Int = INVALID_SIM_SLOT_INDEX,
 )

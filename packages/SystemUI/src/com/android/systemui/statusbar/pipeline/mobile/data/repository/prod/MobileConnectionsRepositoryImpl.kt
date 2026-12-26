@@ -485,6 +485,7 @@ constructor(
             groupUuid = groupUuid,
             carrierName = carrierName.toString(),
             profileClass = profileClass,
+            simSlotIndex = simSlotIndex,
         )
 
     override fun dump(pw: PrintWriter, args: Array<String>) {

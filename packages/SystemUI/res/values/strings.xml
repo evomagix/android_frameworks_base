@@ -5062,4 +5062,9 @@
     <!-- Accessibility label for the thumbs down button on attribution dialog. [CHAR_LIMIT=NONE] -->
     <string name="ace_attribution_thumbs_down_button_accessibility_description">Thumbs down feedback button</string>
 
+    <!-- IMS status bar icons accessibility labels -->
+    <string name="accessibility_status_bar_volte">VoLTE</string>
+    <string name="accessibility_status_bar_vonr">VoNR</string>
+    <string name="accessibility_status_bar_vowifi">VoWiFi</string>
+    <string name="status_bar_vo5g">Vo5G</string>
 </resources>

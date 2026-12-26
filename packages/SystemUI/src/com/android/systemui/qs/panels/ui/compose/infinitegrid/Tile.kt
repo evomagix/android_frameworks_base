@@ -76,6 +76,7 @@ import androidx.compose.ui.util.trace
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.Expandable
 import com.android.compose.animation.bounceable
+import com.android.compose.interaction.rememberCancellablePressInteractionSource
 import com.android.compose.animation.rememberExpandableController
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.modifiers.thenIf
@@ -189,7 +190,7 @@ fun ContentScope.Tile(
         val tileShape by TileDefaults.animateTileShapeAsState(uiState)
         val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
         val isDualTarget = uiState.handlesToggleClick
-        val interactionSource = remember { MutableInteractionSource() }
+        val interactionSource = rememberCancellablePressInteractionSource()
 
         val surfaceRevealModifier: Modifier
         val contentRevealModifier: Modifier
@@ -307,6 +308,7 @@ fun ContentScope.Tile(
                                     tile.mainClick(expandable)
                                 }
                             }
+                            interactionSource.cancelActivePresses()
                         }
                         .takeIf { !useLongClickToSettings || uiState.handlesSettingsClick }
 

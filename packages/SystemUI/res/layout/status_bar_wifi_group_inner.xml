@@ -48,15 +48,6 @@
                 android:paddingEnd="2dp"
             />
         </FrameLayout>
-        <TextView
-            android:id="@+id/wifi_standard"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="1dp"
-            android:textSize="8sp"
-            android:textStyle="bold"
-            android:includeFontPadding="false"
-            android:visibility="gone" />
         <FrameLayout
             android:id="@+id/wifi_combo"
             android:layout_height="wrap_content"
@@ -66,6 +57,16 @@
                 android:id="@+id/wifi_signal"
                 android:layout_height="@dimen/status_bar_wifi_signal_size"
                 android:layout_width="@dimen/status_bar_wifi_signal_size" />
+            <TextView
+                android:id="@+id/wifi_standard"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginTop="-1dp"
+                android:textSize="7sp"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:visibility="gone" />
         </FrameLayout>
 
         <View

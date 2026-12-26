@@ -1260,4 +1260,7 @@
     Indicates whether to use the Alerts channel for storage notifications.
     -->
     <bool name="config_storageNotificationsUseAlertsChannel">false</bool>
+
+    <!-- Whether to use Vo5G icon instead of VoNR icon in the status bar -->
+    <bool name="config_useVo5gIcon">false</bool>
 </resources>
