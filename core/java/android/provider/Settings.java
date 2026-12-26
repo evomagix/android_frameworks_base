@@ -7105,6 +7105,12 @@ public final class Settings {
         }
 
         /**
+         * Whether to enable smart 5G mode
+         * @hide
+         */
+        public static final String SMART_5G = "smart_5g";
+
+        /**
          * These are all hidden system settings.
          *
          * @hide
@@ -7286,12 +7292,6 @@ public final class Settings {
          * @hide
          */
         public static final String AUTO_LAUNCH_MEDIA_CONTROLS = "auto_launch_media_controls";
-
-        /**
-         * Whether to enable smart 5G mode
-         * @hide
-         */
-        public static final String SMART_5G = "smart_5g";
 
         // Settings moved to Settings.Secure
 
