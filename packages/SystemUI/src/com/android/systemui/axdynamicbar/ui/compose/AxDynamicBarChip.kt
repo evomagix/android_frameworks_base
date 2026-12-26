@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -543,5 +546,63 @@ private fun Modifier.squishAnimation(toggleCount: Int): Modifier {
     return this.graphicsLayer {
         this.scaleX = scaleX.value
         this.scaleY = scaleY.value
+    }
+}
+
+@Composable
+private fun CircleChip(
+    event: IslandEvent,
+    accent: Color,
+    contentColor: Color,
+    progress: Float?,
+    modifier: Modifier = Modifier,
+) {
+    val diameter = 24.dp
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .size(diameter)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.24f), CircleShape)
+                .drawWithContent {
+                    drawContent()
+                    val strokePx = 1.75.dp.toPx()
+                    val inset = strokePx / 2f
+                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                    val topLeft = Offset(inset, inset)
+                    if (progress != null) {
+                        drawArc(
+                            color = contentColor.copy(alpha = 0.25f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            color = contentColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                        )
+                    } else {
+                        drawArc(
+                            color = contentColor.copy(alpha = 0.35f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                },
+    ) {
+        PillEventIcon(event, tint = contentColor, animated = false)
     }
 }

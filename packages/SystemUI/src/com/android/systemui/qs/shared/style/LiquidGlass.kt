@@ -892,6 +892,10 @@ fun liquidGlassCosStyle(): Boolean {
     return remember(context) { LiquidGlass.cosStyle(context) }.value
 }
 
+internal object GlassBackdrop {
+    val drawing = mutableStateOf(false)
+}
+
 val LocalGlassBlurAllowed = compositionLocalOf<() -> Boolean> { { true } }
 
 val LocalGlassBlurAlpha = compositionLocalOf<() -> Float> { { 1f } }

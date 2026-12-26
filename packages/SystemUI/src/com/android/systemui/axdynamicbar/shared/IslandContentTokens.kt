@@ -762,10 +762,14 @@ private fun centerCropSquare(drawable: Drawable, px: Int): Bitmap {
     return out
 }
 
-internal fun chipProgressFor(event: IslandEvent): Float? =
+internal fun chipProgressFor(
+    event: IslandEvent,
+    includeMediaProgress: Boolean = true,
+): Float? =
     when (event) {
         is IslandEvent.Media ->
-            if (event.duration > 0) (event.position.toFloat() / event.duration).coerceIn(0f, 1f)
+            if (includeMediaProgress && event.duration > 0)
+                (event.position.toFloat() / event.duration).coerceIn(0f, 1f)
             else null
         is IslandEvent.PromotedOngoing ->
             if (event.progress >= 0f) event.progress.coerceIn(0f, 1f) else null

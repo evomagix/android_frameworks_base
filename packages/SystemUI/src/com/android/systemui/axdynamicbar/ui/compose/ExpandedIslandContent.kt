@@ -167,12 +167,19 @@ fun ExpandedIslandContent(
                             MediaCard(event, interactor)
                         } else {
                             val context = LocalContext.current
+                            val pendingIntent = when (event) {
+                                is IslandEvent.Call -> event.sbn.notification?.contentIntent
+                                is IslandEvent.Notification -> event.sbn.notification?.contentIntent
+                                is IslandEvent.PromotedOngoing -> event.sbn.notification?.contentIntent
+                                else -> null
+                            }
                             val tapModifier =
-                                if (event.contentIntent != null) {
+                                if (pendingIntent != null) {
                                     Modifier.clickable {
-                                        if (event.contentIntent.trySendWithBal(context)) {
+                                        try {
+                                            pendingIntent.sendWithBal(context)
                                             interactor.collapseIsland()
-                                        }
+                                        } catch (_: Exception) {}
                                     }
                                 } else {
                                     Modifier
@@ -228,7 +235,7 @@ internal fun ExpandedEventContent(
         is IslandEvent.Media -> MediaCard(event, interactor)
         is IslandEvent.Bluetooth -> BluetoothExpanded(event, interactor)
         is IslandEvent.Hotspot -> HotspotExpanded(event)
-        is IslandEvent.Charging -> ChargingExpanded(event)
+        is IslandEvent.Charging -> ChargingExpanded(event, interactor)
         is IslandEvent.Alarm -> AlarmExpanded(event, interactor)
         is IslandEvent.Timer -> TimerExpanded(event, interactor)
         is IslandEvent.Stopwatch -> StopwatchExpanded(event, interactor)
@@ -270,7 +277,9 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
-                if (event.contentIntent.trySendWithBal(context)) interactor.collapseIsland()
+                try { event.sbn.notification?.contentIntent?.sendWithBal(context) }
+                catch (_: Exception) {}
+                interactor.collapseIsland()
             },
         verticalArrangement = Arrangement.spacedBy(SpaceMd),
     ) {
@@ -313,7 +322,7 @@ internal fun CallExpanded(event: IslandEvent.Call, interactor: IslandActions) {
             }
 
             // Call timer for active calls
-            if (event.connected && event.callStartTimeMs > 0L) {
+            if (!isIncoming && event.callStartTimeMs > 0L) {
                 CallElapsedTimer(event.callStartTimeMs, accent)
             }
         }
