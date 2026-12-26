@@ -764,6 +764,34 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         assignColorsToOverlay(mDynamicOverlay, DynamicColors.getFixedColorsMapped());
         // Custom Colors
         assignColorsToOverlay(mDynamicOverlay, DynamicColors.getCustomColorsMapped());
+        updateBootColorProps();
+    }
+
+    private void updateBootColorProps() {
+        try {
+            final int[] colors;
+            if (mDarkColorScheme != null) {
+                colors = new int[] {
+                    mDarkColorScheme.getAccent1().getS300(),
+                    mDarkColorScheme.getAccent1().getS100(),
+                    mDarkColorScheme.getAccent2().getS300(),
+                    mDarkColorScheme.getAccent3().getS300(),
+                };
+            } else {
+                Resources.Theme theme = mContext.getTheme();
+                colors = new int[] {
+                    mResources.getColor(android.R.color.system_accent1_300, theme),
+                    mResources.getColor(android.R.color.system_accent1_100, theme),
+                    mResources.getColor(android.R.color.system_accent2_300, theme),
+                    mResources.getColor(android.R.color.system_accent3_300, theme),
+                };
+            }
+            for (int i = 0; i < colors.length; i++) {
+                mSystemPropertiesHelper.set("persist.bootanim.color" + (i + 1), colors[i]);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Failed to update bootanimation dynamic color props", e);
+        }
     }
 
     private int transformMonetColor(int argb, String tokenName, float chromaFactor,
@@ -973,7 +1001,9 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
 
         mThemeManager.applyCurrentUserOverlays(categoryToPackage, fOverlays, currentUser,
                 managedProfiles, onCompleteCallback, useBlackTheme);
-
+        if (mDarkColorScheme == null) {
+            updateBootColorProps();
+        }
     }
 
     @ThemeStyle.Type

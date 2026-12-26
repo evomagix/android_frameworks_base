@@ -192,7 +192,14 @@ public class FontController {
         final boolean bypassVariableFont = shouldBypassVariableFontInternal();
         final boolean customFontActive = isCustomFontPickerActiveInternal();
 
-        final boolean isClockFont = fontToOverride.contains("clock");
+        final boolean isClockFont = fontToOverride.contains("clock")
+                || fontToOverride.contains("nothingdot")
+                || fontToOverride.contains("NDot77JPExtended")
+                || fontToOverride.equalsIgnoreCase("ndot");
+        if (isClockFont && customFontActive) {
+            logger("Preserving clock font while custom font is active: " + fontToOverride);
+            return null;
+        }
         if (!customFontActive
                 && (!isClockFont || !bypassVariableFont)
                 && fontToOverride.matches("^" + Pattern.quote(currentFont) + "(-.*)?$")) {
