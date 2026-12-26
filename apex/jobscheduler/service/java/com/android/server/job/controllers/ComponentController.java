@@ -166,8 +166,8 @@ public class ComponentController extends StateController {
                     .getServiceInfo(service, PackageManager.MATCH_DIRECT_BOOT_AUTO);
         } catch (NameNotFoundException e) {
             if (mService.areUsersStartedLocked(jobStatus)) {
-                // User is fully unlocked but PM still says the package doesn't exist.
-                Slog.e(TAG, "Job exists for non-existent package: " + service.getPackageName());
+                // User is fully unlocked but PM still says the service doesn't exist.
+                mService.cancelJobsIfPackageMissing(service.getPackageName(), jobStatus.getUid());
             }
             // Write null to the cache so we don't keep querying PM.
             si = null;

@@ -17,7 +17,9 @@
 package com.android.systemui.media.remedia.data.model
 
 import android.app.PendingIntent
+import android.graphics.drawable.Icon as FrameworkIcon
 import android.media.session.MediaSession
+import androidx.compose.runtime.MutableLongState
 import com.android.internal.logging.InstanceId
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.media.controls.shared.model.MediaButton
@@ -36,6 +38,8 @@ data class MediaDataModel(
     /** Package name of the app that's posting the media, used for logging. */
     val packageName: String,
     val appName: String,
+    val sourceAppIcon: FrameworkIcon?,
+    val sourceArtwork: FrameworkIcon?,
     val appIcon: Icon,
     val background: Icon?,
     val title: String,
@@ -56,7 +60,8 @@ data class MediaDataModel(
     val clickIntent: PendingIntent?,
     val state: MediaSessionState,
     val durationMs: Long,
-    val positionMs: Long,
+    /** Updated independently so playback ticks only invalidate readers of the position. */
+    val playbackPositionMs: MutableLongState,
     val canShowSeekbar: Boolean,
     val canBeScrubbed: Boolean,
     val canBeDismissed: Boolean,

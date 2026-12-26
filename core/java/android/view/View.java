@@ -23370,6 +23370,16 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
         cleanupDraw();
         mCurrentAnimation = null;
 
+        if (mScrollCache != null && mScrollCache.fadeScrollBarsScheduled
+                && mAttachInfo != null) {
+            mAttachInfo.mHandler.removeCallbacks(mScrollCache);
+            mScrollCache.fadeScrollBarsScheduled = false;
+            mScrollCache.handler = null;
+            if (mScrollCache.fadeScrollBars) {
+                mScrollCache.state = ScrollabilityCache.OFF;
+            }
+        }
+
         if ((mViewFlags & TOOLTIP) == TOOLTIP) {
             removeCallbacks(mTooltipInfo.mShowTooltipRunnable);
             removeCallbacks(mTooltipInfo.mHideTooltipRunnable);

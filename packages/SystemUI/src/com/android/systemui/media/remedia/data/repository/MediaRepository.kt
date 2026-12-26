@@ -29,6 +29,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,11 +44,11 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.media.NotificationMediaManager
 import com.android.systemui.media.controls.data.model.MediaSortKeyModel
+import com.android.systemui.media.controls.shared.areIconsEqual
 import com.android.systemui.media.controls.shared.model.MediaData
 import com.android.systemui.media.controls.util.MediaControllerFactory
 import com.android.systemui.media.remedia.data.model.MediaControllerDataModel
 import com.android.systemui.media.remedia.data.model.MediaDataModel
-import com.android.systemui.media.remedia.data.model.UpdateArtInfoModel
 import com.android.systemui.media.remedia.shared.model.MediaColorScheme
 import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.monet.ColorScheme
@@ -61,6 +62,7 @@ import java.util.TreeMap
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -129,12 +131,7 @@ constructor(
     private val mediaControllerFactory: MediaControllerFactory,
 ) :
     MediaRepository,
-    MediaPipelineRepository(
-        applicationContext,
-        applicationScope,
-        backgroundDispatcher,
-        secureSettings,
-    ) {
+    MediaPipelineRepository(applicationScope, backgroundDispatcher, secureSettings) {
 
     override val currentMedia: SnapshotStateList<MediaDataModel> = mutableStateListOf()
 
@@ -178,21 +175,20 @@ constructor(
     override val isReorderingAllowed: Boolean
         get() = visualStabilityProvider.isReorderingAllowed
 
-    override fun addCurrentUserMediaEntry(data: MediaData): UpdateArtInfoModel? {
-        return super.addCurrentUserMediaEntry(data).also { updateModel ->
-            applicationScope.launch {
-                mediaMutex.withLock {
-                    addToSortedMediaLocked(data, updateModel)
-                    if (data.canBeRemoved() && !useMediaResumption(applicationContext)) {
-                        if (!visualStabilityProvider.isReorderingAllowed) {
-                            isUserInitiatedRemovalQueued = isSwipedAway
-                            keysNeedRemoval.add(data.instanceId)
-                        }
-                    } else {
-                        keysNeedRemoval.remove(data.instanceId)
+    override fun addCurrentUserMediaEntry(data: MediaData) {
+        super.addCurrentUserMediaEntry(data)
+        applicationScope.launch {
+            mediaMutex.withLock {
+                addToSortedMediaLocked(data)
+                if (data.canBeRemoved() && !useMediaResumption(applicationContext)) {
+                    if (!visualStabilityProvider.isReorderingAllowed) {
+                        isUserInitiatedRemovalQueued = isSwipedAway
+                        keysNeedRemoval.add(data.instanceId)
                     }
-                    isSwipedAway = false
+                } else {
+                    keysNeedRemoval.remove(data.instanceId)
                 }
+                isSwipedAway = false
             }
         }
     }
@@ -226,11 +222,8 @@ constructor(
             controller.transportControls.seekTo(to)
             applicationScope.launch {
                 mediaMutex.withLock {
-                    currentMedia
-                        .find { it.instanceId == sessionKey }
-                        ?.let { latestModel ->
-                            updateMediaModelInStateLocked(latestModel) { it.copy(positionMs = to) }
-                        }
+                    val model = currentMedia.find { it.instanceId == sessionKey }
+                    model?.playbackPositionMs?.longValue = to
                 }
             }
         }
@@ -239,8 +232,11 @@ constructor(
     override fun reorderMedia() {
         applicationScope.launch {
             mediaMutex.withLock {
-                currentMedia.clear()
-                currentMedia.addAll(sortedMedia.values.toList())
+                val orderedMedia = sortedMedia.values.toList()
+                if (orderedMedia != currentMedia) {
+                    currentMedia.clear()
+                    currentMedia.addAll(orderedMedia)
+                }
             }
         }
         currentCarouselIndex = 0
@@ -273,7 +269,7 @@ constructor(
     }
 
     @GuardedBy("mediaMutex")
-    private suspend fun addToSortedMediaLocked(data: MediaData, updateModel: UpdateArtInfoModel?) {
+    private suspend fun addToSortedMediaLocked(data: MediaData) {
         val sortedMap = TreeMap<MediaSortKeyModel, MediaDataModel>(comparator)
         val currentModel = sortedMedia.values.find { it.instanceId == data.instanceId }
 
@@ -301,8 +297,7 @@ constructor(
                             token?.let { mediaControllerFactory.create(applicationContext, it) }
                         }
                     }
-                val (icon, background) = getIconAndBackground(mediaData, currentModel, updateModel)
-                val mediaModel = toDataModel(controller, icon, background)
+                val mediaModel = toDataModel(controller, currentModel)
                 sortedMap[sortKey] = mediaModel
 
                 // Only setup controller when needed a new one.
@@ -349,21 +344,57 @@ constructor(
 
     private suspend fun MediaData.toDataModel(
         controller: MediaController?,
-        icon: Icon,
-        background: Icon?,
+        previous: MediaDataModel?,
     ): MediaDataModel {
-        return withContext(backgroundDispatcher) {
+        // For the initial load (previous == null), use Dispatchers.Default so artwork does not
+        // wait behind other work on the custom background dispatcher. Updates stay on
+        // backgroundDispatcher, which keeps bitmap comparisons off the main thread.
+        val dispatcher = if (previous == null) Dispatchers.Default else backgroundDispatcher
+        return withContext(dispatcher) {
+            // Compare against the sources of the published artwork. New notifications can arrive
+            // while an older update is waiting for the media mutex.
+            val sameApp = previous?.takeIf { it.appUid == appUid && it.packageName == packageName }
+            val icon =
+                if (
+                    sameApp != null &&
+                        areIconsEqual(applicationContext, appIcon, sameApp.sourceAppIcon)
+                ) {
+                    sameApp.appIcon
+                } else {
+                    appIcon?.loadDrawable(applicationContext)?.let { drawable ->
+                        Icon.Loaded(drawable, contentDescription = ContentDescription.Loaded(app))
+                    } ?: getAltIcon(packageName, userId)
+                }
+            val background =
+                if (
+                    sameApp != null &&
+                        areIconsEqual(applicationContext, artwork, sameApp.sourceArtwork)
+                ) {
+                    sameApp.background
+                } else {
+                    artwork?.loadDrawable(applicationContext)?.let { drawable ->
+                        Icon.Loaded(drawable, contentDescription = null)
+                    }
+                }
             val metadata = controller?.metadata
             val currentPlaybackState = controller?.playbackState
 
             val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
             val position = currentPlaybackState?.position ?: 0L
             val state = currentPlaybackState?.state ?: PlaybackState.STATE_NONE
+            // Keep the existing snapshot so a redundant update does not replace the model and
+            // invalidate the carousel. Playback ticks write this state directly.
+            val playbackPositionMs =
+                previous?.playbackPositionMs?.also { positionState ->
+                    if (positionState.longValue != position) positionState.longValue = position
+                } ?: mutableLongStateOf(position)
             MediaDataModel(
                 instanceId = instanceId,
                 appUid = appUid,
                 packageName = packageName,
                 appName = app.toString(),
+                sourceAppIcon = appIcon,
+                sourceArtwork = artwork,
                 appIcon = icon,
                 background = background,
                 title = song.toString(),
@@ -382,7 +413,7 @@ constructor(
                         else -> MediaSessionState.Paused
                     },
                 durationMs = duration,
-                positionMs = position,
+                playbackPositionMs = playbackPositionMs,
                 canShowSeekbar = canShowSeekbar(currentPlaybackState, metadata),
                 canBeScrubbed = isSeekAvailable(currentPlaybackState),
                 canBeDismissed = isClearable,
@@ -397,32 +428,6 @@ constructor(
                         !useMediaResumption(applicationContext) &&
                         visualStabilityProvider.isReorderingAllowed,
             )
-        }
-    }
-
-    private suspend fun getIconAndBackground(
-        currentData: MediaData,
-        currentModel: MediaDataModel?,
-        updateModel: UpdateArtInfoModel?,
-    ): Pair<Icon, Icon?> {
-        return with(currentData) {
-            val icon =
-                if (currentModel != null && updateModel?.isAppIconUpdated == false) {
-                    currentModel.appIcon
-                } else {
-                    appIcon?.loadDrawable(applicationContext)?.let { drawable ->
-                        Icon.Loaded(drawable, contentDescription = ContentDescription.Loaded(app))
-                    } ?: getAltIcon(packageName, currentData.userId)
-                }
-            val background =
-                if (currentModel != null && updateModel?.isBackgroundUpdated == false) {
-                    currentModel.background
-                } else {
-                    artwork?.loadDrawable(applicationContext)?.let { drawable ->
-                        Icon.Loaded(drawable, contentDescription = null)
-                    }
-                }
-            Pair(icon, background)
         }
     }
 
@@ -619,12 +624,8 @@ constructor(
                     ?.let { latestModel ->
                         val newPosition =
                             playbackState?.computeActualPosition(latestModel.durationMs)
-                        updateMediaModelInStateLocked(latestModel) {
-                            if (newPosition != null && newPosition <= latestModel.durationMs) {
-                                it.copy(positionMs = newPosition)
-                            } else {
-                                it
-                            }
+                        if (newPosition != null && newPosition <= latestModel.durationMs) {
+                            latestModel.playbackPositionMs.longValue = newPosition
                         }
                     }
             }
