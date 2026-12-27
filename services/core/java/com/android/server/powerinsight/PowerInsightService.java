@@ -138,6 +138,7 @@ public class PowerInsightService extends SystemService {
     private int mCachedChargeFullDesign;
     private volatile int mCachedProfileCapacityMah = -1;
     private volatile int mCachedTotalCapacityMah = DEFAULT_CAPACITY_MAH;
+    private volatile boolean mSysfsDenied;
 
     private long mLastFlowSampleTime;
     private long mLastDiskSaveTime;
@@ -567,25 +568,40 @@ public class PowerInsightService extends SystemService {
     }
 
     private PowerInsightStats buildStatsSnapshot(boolean recordCurrentSample) {
-        int currentNow = mBatteryCurrentReader.readCurrentMa();
-        int voltage = readBatteryVoltageMv();
-        int temp = readBatteryTempTenths();
-        int cycleCount = readBatteryCycleCount();
-        int chargeFull = readBatteryInt("charge_full");
-        int chargeDesign = readChargeFullDesign();
-        int chargeCounter = readBatteryInt("charge_counter");
-        if (chargeCounter <= 0) {
-            chargeCounter = readBatteryInt("charge_now");
+        int intentVoltage;
+        int intentTemp;
+        int intentCycleCount;
+        synchronized (mLock) {
+            intentVoltage = mLastIntentVoltageMv;
+            intentTemp = mLastIntentTempTenths;
+            intentCycleCount = mLastIntentCycleCount;
         }
 
-        boolean isMicroAh = chargeDesign > 20000 || chargeFull > 20000 || chargeCounter > 20000;
+        int currentNow = mBatteryCurrentReader.readCurrentMa();
+        int voltage = intentVoltage > 0 ? intentVoltage : readBatteryVoltageMv();
+        int temp = intentTemp != 0 ? intentTemp : readBatteryTempTenths();
+        int cycleCount = intentCycleCount > 0 ? intentCycleCount : readBatteryCycleCount();
+        int profileCapacity = getProfileCapacityMah();
+        int chargeFull = profileCapacity > 0 ? 0 : readBatteryInt("charge_full");
+        int chargeDesign = profileCapacity > 0 ? profileCapacity : readChargeFullDesign();
+        int chargeCounter = readFrameworkChargeCounterMah();
+        boolean chargeCounterFromSysfs = false;
+        if (chargeCounter <= 0) {
+            chargeCounter = readBatteryInt("charge_counter");
+            if (chargeCounter <= 0) {
+                chargeCounter = readBatteryInt("charge_now");
+            }
+            chargeCounterFromSysfs = chargeCounter > 0;
+        }
+
+        boolean isMicroAh = chargeDesign > 20000 || chargeFull > 20000
+                || (chargeCounterFromSysfs && chargeCounter > 20000);
         if (isMicroAh) {
             if (chargeFull > 0) chargeFull /= 1000;
             if (chargeDesign > 0) chargeDesign /= 1000;
-            if (chargeCounter > 0) chargeCounter /= 1000;
+            if (chargeCounterFromSysfs && chargeCounter > 0) chargeCounter /= 1000;
         }
-        if (chargeDesign <= 0 && chargeFull <= 0) chargeDesign = getProfileCapacityMah();
-        if (chargeCounter <= 0) chargeCounter = readFrameworkChargeCounterMah();
+        if (chargeDesign <= 0 && chargeFull <= 0) chargeDesign = profileCapacity;
 
         boolean enabled = isEnabled();
         boolean notifEnabled = isNotificationEnabled();
@@ -958,20 +974,29 @@ public class PowerInsightService extends SystemService {
     }
 
     private Integer readIntFromFileNullable(String path) {
-        if (path == null) return null;
+        if (path == null || mSysfsDenied) return null;
         try (FileInputStream fis = new FileInputStream(path)) {
             byte[] buffer = new byte[64];
             int len = fis.read(buffer);
             if (len <= 0) return null;
             String content = new String(buffer, 0, len, StandardCharsets.UTF_8).trim();
             return Integer.valueOf(content);
+        } catch (SecurityException e) {
+            mSysfsDenied = true;
+            if (DEBUG) Slog.w(TAG, "Sysfs access denied for " + path + ": " + e.getMessage());
+            return null;
         } catch (Exception e) {
-            if (DEBUG) Slog.w(TAG, "Failed to read " + path + ": " + e.getMessage());
+            String msg = e.getMessage();
+            if (msg != null && (msg.contains("EACCES") || msg.contains("Permission denied"))) {
+                mSysfsDenied = true;
+            }
+            if (DEBUG) Slog.w(TAG, "Failed to read " + path + ": " + msg);
             return null;
         }
     }
 
     private int readBatteryInt(String filename) {
+        if (mSysfsDenied) return 0;
         String cachedPath;
         synchronized (mSysfsPathCache) {
             cachedPath = mSysfsPathCache.get(filename);
@@ -1025,6 +1050,12 @@ public class PowerInsightService extends SystemService {
     }
 
     private int getTotalCapacityMah() {
+        int profileCapacity = getProfileCapacityMah();
+        if (profileCapacity > 0) {
+            mCachedTotalCapacityMah = profileCapacity;
+            return profileCapacity;
+        }
+
         int chargeFull = readBatteryInt("charge_full");
         if (chargeFull > 20000) chargeFull /= 1000;
         if (chargeFull > 0) {
@@ -1037,12 +1068,6 @@ public class PowerInsightService extends SystemService {
         if (chargeDesign > 0) {
             mCachedTotalCapacityMah = chargeDesign;
             return chargeDesign;
-        }
-
-        int profileCapacity = getProfileCapacityMah();
-        if (profileCapacity > 0) {
-            mCachedTotalCapacityMah = profileCapacity;
-            return profileCapacity;
         }
 
         return DEFAULT_CAPACITY_MAH;

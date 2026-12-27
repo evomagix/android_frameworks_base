@@ -18,6 +18,7 @@ final class BatteryCurrentReader {
     private final Function<String, Integer> mFileReader;
     private final int mDivisor;
     private volatile String mCachedPath;
+    private volatile boolean mSysfsUnavailable;
 
     BatteryCurrentReader(Supplier<Integer> frameworkReader, int divisor) {
         this(frameworkReader, BatteryCurrentReader::readIntFromFile, divisor);
@@ -31,6 +32,16 @@ final class BatteryCurrentReader {
     }
 
     int readCurrentMa() {
+        // Prefer BatteryManager / Health HAL to avoid Treble SELinux denials on sysfs_batteryinfo.
+        Integer frameworkCurrent = mFrameworkReader.get();
+        if (isAvailable(frameworkCurrent)) {
+            return frameworkCurrent / mDivisor;
+        }
+
+        if (mSysfsUnavailable) {
+            return 0;
+        }
+
         String cached = mCachedPath;
         if (cached != null) {
             Integer current = mFileReader.apply(cached);
@@ -47,8 +58,8 @@ final class BatteryCurrentReader {
             }
         }
 
-        Integer current = mFrameworkReader.get();
-        return isAvailable(current) ? current / mDivisor : 0;
+        mSysfsUnavailable = true;
+        return 0;
     }
 
     private static boolean isAvailable(Integer current) {
