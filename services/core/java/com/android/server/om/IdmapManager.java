@@ -286,6 +286,19 @@ final class IdmapManager {
             fulfilledPolicies |= OverlayablePolicy.SIGNATURE;
         }
 
+        // Allow downloaded theme overlays (e.g. ThemeStore) in android.theme.customization.*
+        // categories targeting system/UI packages to generate valid idmaps.
+        final String overlayCategory = overlayPackage.getOverlayCategory();
+        final String targetName = targetPackage.getPackageName();
+        if (overlayCategory != null
+                && overlayCategory.startsWith("android.theme.customization.")
+                && ("android".equals(targetName)
+                        || "com.android.systemui".equals(targetName)
+                        || "com.android.settings".equals(targetName)
+                        || "com.android.launcher3".equals(targetName))) {
+            fulfilledPolicies |= OverlayablePolicy.SIGNATURE;
+        }
+
         // Overlay matches actor signature
         if (matchesActorSignature(targetPackage, overlayPackage, userId)) {
             fulfilledPolicies |= OverlayablePolicy.ACTOR_SIGNATURE;
