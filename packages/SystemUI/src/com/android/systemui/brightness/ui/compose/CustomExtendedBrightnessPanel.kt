@@ -340,7 +340,7 @@ fun CustomExtendedBrightnessPanel(
                         )
                     }
                     FrostedBrightnessToggle(
-                        iconRes = R.drawable.qs_invert_colors_icon_off,
+                        iconRes = R.drawable.vd_theme,
                         label = if (isEs) "Oscuro" else "Dark",
                         checked = darkOn,
                         useBlur = useBlur,
@@ -350,7 +350,7 @@ fun CustomExtendedBrightnessPanel(
                         },
                     )
                     FrostedBrightnessToggle(
-                        iconRes = R.drawable.qs_nightlight_icon_off,
+                        iconRes = R.drawable.vd_night_light,
                         label = if (isEs) "Nocturna" else "Night",
                         checked = nightLightOn,
                         useBlur = useBlur,
@@ -360,7 +360,7 @@ fun CustomExtendedBrightnessPanel(
                         },
                     )
                     FrostedBrightnessToggle(
-                        iconRes = R.drawable.qs_extra_dim_icon_off,
+                        iconRes = R.drawable.vd_dim,
                         label = if (isEs) "Extra Dim" else "Extra Dim",
                         checked = extraDimOn,
                         useBlur = useBlur,
