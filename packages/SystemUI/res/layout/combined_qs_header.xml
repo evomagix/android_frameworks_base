@@ -105,6 +105,18 @@ frame when animating QS <-> QQS transition
         app:shortDatePattern="@string/abbrev_month_day_no_year"
     />
 
+    <TextView
+        android:id="@+id/qs_header_data_usage"
+        android:layout_width="wrap_content"
+        android:layout_height="0dp"
+        android:gravity="start|center_vertical"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:textDirection="locale"
+        android:textAppearance="@style/TextAppearance.QS.Status"
+        android:visibility="gone"
+    />
+
     <include
         android:id="@+id/carrier_group"
         layout="@layout/shade_carrier_group"

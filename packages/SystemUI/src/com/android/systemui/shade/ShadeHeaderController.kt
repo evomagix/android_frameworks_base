@@ -762,14 +762,10 @@ constructor(
 
     private fun setupDataUsageView(fgColor: Int) {
         if (dataUsageView != null) return
-        val density = context.resources.displayMetrics.density
-        val tv = TextView(context).apply {
+        val tv = header.findViewById<TextView>(R.id.qs_header_data_usage) ?: return
+        tv.apply {
             setTextAppearance(R.style.TextAppearance_QS_Status)
             setTextColor(fgColor)
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPaddingRelative(0, 0, (8f * density).toInt(), 0)
             visibility = View.GONE
             setOnClickListener {
                 activityStarter.postStartActivityDismissingKeyguard(
@@ -779,25 +775,17 @@ constructor(
             }
         }
         dataUsageView = tv
-        mShadeCarrierGroup.addView(
-            tv,
-            0,
-            android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
     }
 
     private fun refreshDataUsageAsync() {
         val tv = dataUsageView ?: return
         if (!showHeaderDataUsage) {
-            tv.visibility = View.GONE
+            applyHeaderElementsVisibility()
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastDataUsageRefreshMs < 30_000L && tv.text.isNotEmpty()) {
-            tv.visibility = View.VISIBLE
+            applyHeaderElementsVisibility()
             return
         }
         lastDataUsageRefreshMs = now
@@ -807,11 +795,11 @@ constructor(
                 val label = queryTodayDataUsageLabel(appCtx)
                 header.post {
                     if (showHeaderDataUsage && label != null) {
-                        tv.text = label
-                        tv.visibility = View.VISIBLE
+                        tv.text = if (showHeaderDate) "· $label" else label
                     } else {
-                        tv.visibility = View.GONE
+                        tv.text = ""
                     }
+                    applyHeaderElementsVisibility()
                 }
                 exec.shutdown()
             }
@@ -895,8 +883,9 @@ constructor(
 
     private fun applyHeaderElementsVisibility() {
         val dateVis = if (showHeaderDate) View.VISIBLE else View.INVISIBLE
-        val showCarrierContainer = showHeaderCarrier || showHeaderDataUsage
-        val carrierVis = if (showCarrierContainer) View.VISIBLE else View.INVISIBLE
+        val carrierVis = if (showHeaderCarrier) View.VISIBLE else View.INVISIBLE
+        val hasDataUsage = showHeaderDataUsage && !dataUsageView?.text.isNullOrEmpty()
+        val qsDataVis = if (hasDataUsage) View.VISIBLE else View.GONE
         (header as? androidx.constraintlayout.motion.widget.MotionLayout)?.let { ml ->
             listOf(QQS_HEADER_CONSTRAINT, QS_HEADER_CONSTRAINT, LARGE_SCREEN_HEADER_CONSTRAINT).forEach { setId ->
                 ml.getConstraintSet(setId)?.apply {
@@ -907,14 +896,16 @@ constructor(
         }
         date.visibility = dateVis
         mShadeCarrierGroup.visibility = carrierVis
-        for (i in 0 until mShadeCarrierGroup.childCount) {
-            val child = mShadeCarrierGroup.getChildAt(i)
-            if (child !== dataUsageView) {
-                child.alpha = if (showHeaderCarrier) 1f else 0f
+        batteryComposeView?.visibility = if (showHeaderBattery) View.VISIBLE else View.GONE
+
+        // Update leading bullet separator if date visibility changed
+        dataUsageView?.let { tv ->
+            val raw = tv.text?.toString().orEmpty().removePrefix("· ").trim()
+            if (raw.isNotEmpty()) {
+                val desired = if (showHeaderDate) "· $raw" else raw
+                if (tv.text.toString() != desired) tv.text = desired
             }
         }
-        dataUsageView?.visibility = if (showHeaderDataUsage && !dataUsageView?.text.isNullOrEmpty()) View.VISIBLE else View.GONE
-        batteryComposeView?.visibility = if (showHeaderBattery) View.VISIBLE else View.GONE
 
         listOf(
             QQS_HEADER_CONSTRAINT,
@@ -924,10 +915,17 @@ constructor(
             val cs = header.getConstraintSet(stateId) ?: return@forEach
             cs.setVisibility(R.id.date, dateVis)
             cs.setVisibility(R.id.carrier_group, carrierVis)
-            if (!showCarrierContainer) {
+            if (!showHeaderCarrier) {
                 cs.setAlpha(R.id.carrier_group, 0f)
             } else if (stateId != QQS_HEADER_CONSTRAINT) {
                 cs.setAlpha(R.id.carrier_group, 1f)
+            }
+            if (stateId == QS_HEADER_CONSTRAINT) {
+                cs.setVisibility(R.id.qs_header_data_usage, qsDataVis)
+                cs.setAlpha(R.id.qs_header_data_usage, if (hasDataUsage) 1f else 0f)
+            } else {
+                cs.setVisibility(R.id.qs_header_data_usage, View.GONE)
+                cs.setAlpha(R.id.qs_header_data_usage, 0f)
             }
             header.updateState(stateId, cs)
         }

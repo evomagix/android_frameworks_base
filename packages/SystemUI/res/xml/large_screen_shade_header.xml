@@ -73,4 +73,16 @@
             app:layout_constraintEnd_toStartOf="@id/end_guide"
             app:layout_constraintTop_toTopOf="parent" />
     </Constraint>
+
+    <Constraint android:id="@+id/qs_header_data_usage">
+        <Layout
+            android:layout_width="wrap_content"
+            android:layout_height="0dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toEndOf="@id/date"
+            app:layout_constraintTop_toTopOf="parent" />
+        <PropertySet
+            android:alpha="0"
+            android:visibility="gone" />
+    </Constraint>
 </ConstraintSet>

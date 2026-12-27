@@ -59,6 +59,26 @@
         />
     </Constraint>
 
+    <Constraint
+        android:id="@+id/qs_header_data_usage">
+        <Layout
+            android:layout_width="0dp"
+            android:layout_height="@dimen/new_qs_header_non_clickable_element_height"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            app:layout_constraintWidth_default="wrap"
+            app:layout_constraintStart_toEndOf="@id/date"
+            app:layout_constraintEnd_toStartOf="@id/shade_header_system_icons"
+            app:layout_constraintTop_toTopOf="@id/date"
+            app:layout_constraintBottom_toBottomOf="@id/date"
+            app:layout_constraintHorizontal_bias="0"
+        />
+        <PropertySet
+            android:alpha="1"
+            android:visibility="gone"
+        />
+    </Constraint>
+
     <!-- ShadeHeaderController helps with managing clock width to layout this view -->
     <Constraint
         android:id="@+id/carrier_group">
@@ -87,6 +107,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="@id/date"
             app:layout_constraintBottom_toBottomOf="@id/date"
+            app:layout_constraintHorizontal_bias="1"
             />
     </Constraint>
 

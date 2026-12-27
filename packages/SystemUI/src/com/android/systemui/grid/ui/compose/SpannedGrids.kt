@@ -181,7 +181,6 @@ private fun SpannedGrid(
         object {
             var sizes = IntArray(0)
             var positions = IntArray(0)
-            var mainAxisGroupSizes = IntArray(0)
         }
     }
     Layout(
@@ -234,7 +233,7 @@ private fun SpannedGrid(
                 slotPositionsAndSizesCache.positions,
             )
         }
-        val startPositions = slotPositionsAndSizesCache.positions
+        val startPositions = slotPositionsAndSizesCache.positions.copyOf()
         val mainAxisSpacingPx = mainAxisSpacing.roundToPx()
         val mainAxisTotalGaps = (totalMainAxisGroups - 1) * mainAxisSpacingPx
         val mainAxisMaxSize = if (isVertical) constraints.maxHeight else constraints.maxWidth
@@ -245,13 +244,10 @@ private fun SpannedGrid(
                 max(0, (mainAxisMaxSize - mainAxisTotalGaps) / totalMainAxisGroups)
             }
 
-        if (slotPositionsAndSizesCache.mainAxisGroupSizes.size < totalMainAxisGroups) {
-            slotPositionsAndSizesCache.mainAxisGroupSizes = IntArray(totalMainAxisGroups)
-        } else {
-            slotPositionsAndSizesCache.mainAxisGroupSizes.fill(0, 0, totalMainAxisGroups)
-        }
-        // Max size of each group (row for vertical grids) in the main axis
-        val mainAxisGroupSizes = slotPositionsAndSizesCache.mainAxisGroupSizes
+        // Allocate per-measure so lookahead and main/approach passes never overwrite each other's
+        // row sizes before layout placement runs (e.g. during QS squishiness/shared-element
+        // transitions).
+        val mainAxisGroupSizes = IntArray(totalMainAxisGroups)
         val placeables =
             measurables.fastMapIndexed { index, measurable ->
                 val span = spans[index]

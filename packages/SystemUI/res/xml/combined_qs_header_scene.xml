@@ -95,6 +95,14 @@
                 app:motionTarget="@id/carrier_group"
                 app:framePosition="@integer/fade_in_start_frame"
                 android:alpha="0" />
+            <KeyAttribute
+                app:motionTarget="@id/qs_header_data_usage"
+                app:framePosition="0"
+                android:alpha="0" />
+            <KeyAttribute
+                app:motionTarget="@id/qs_header_data_usage"
+                app:framePosition="@integer/fade_in_start_frame"
+                android:alpha="0" />
         </KeyFrameSet>
     </Transition>
 
