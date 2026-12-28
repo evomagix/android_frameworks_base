@@ -134,6 +134,12 @@ constructor(
         viewModel.interactor.onFocusableRequested = { focusable -> setOverlayFocusable(focusable) }
         viewModel.interactor.onAlertReplyCaptureRequested = { enabled -> setReplyCapture(enabled) }
 
+        viewModel.chipState
+            .map { it.events.isNotEmpty() }
+            .distinctUntilChanged()
+            .onEach { active -> AxDynamicBarStatusBarBridge.setChipActive(active) }
+            .launchIn(applicationScope)
+
         combine(
             viewModel.isExpanded,
             viewModel.interactor.uiState.map { it.notificationAlert != null }
@@ -151,6 +157,7 @@ constructor(
             .distinctUntilChanged()
             .onEach { state ->
                 desiredState = state
+                AxDynamicBarStatusBarBridge.setOverlayExpanded(state.needed)
                 ensureMainThread {
                     if (state != desiredState) return@ensureMainThread
                     hideOverlayJob?.cancel()

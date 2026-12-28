@@ -26,6 +26,7 @@ import com.android.systemui.customization.clocks.TimeKeeperImpl
 import com.android.systemui.customization.clocks.TypefaceCache
 import com.android.systemui.plugins.keyguard.ui.clocks.AxisPresetConfig
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockAxisStyle
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockConfig
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockFontAxis.Companion.merge
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockMessageBuffers
@@ -33,6 +34,10 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockMetadata
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockPickerConfig
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockProvider
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
+import com.android.systemui.shared.clocks.controller.BlueOSClockThumbnails
+import com.android.systemui.shared.clocks.controller.BlueOSCustomClockController
+import com.android.systemui.shared.clocks.controller.DotMatrixClockView
+import com.android.systemui.shared.clocks.controller.FastfetchClockView
 import com.android.systemui.shared.clocks.controller.FlexClockController
 import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.buildPresetGroup
 import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.getDefaultAxes
@@ -40,6 +45,8 @@ import com.android.systemui.shared.clocks.controller.FlexClockController.Compani
 private val TAG = DefaultClockProvider::class.simpleName
 const val DEFAULT_CLOCK_ID = "DEFAULT"
 const val FLEX_CLOCK_ID = "DIGITAL_CLOCK_FLEX"
+const val BLUEOS_FASTFETCH_CLOCK_ID = "BLUEOS_FASTFETCH"
+const val BLUEOS_MATRIX_CLOCK_ID = "BLUEOS_MATRIX"
 
 /** Provides the default system clock */
 class DefaultClockProvider
@@ -60,12 +67,37 @@ constructor(
         return listOf(
             ClockMetadata(DEFAULT_CLOCK_ID),
             ClockMetadata(FLEX_CLOCK_ID, isDeprecated = true, replacementTarget = DEFAULT_CLOCK_ID),
+            ClockMetadata(BLUEOS_FASTFETCH_CLOCK_ID),
+            ClockMetadata(BLUEOS_MATRIX_CLOCK_ID),
         )
     }
 
     override fun createClock(ctx: Context, settings: ClockSettings): ClockController {
         if (getClocks().all { it.clockId != settings.clockId }) {
             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
+        }
+
+        when (settings.clockId) {
+            BLUEOS_FASTFETCH_CLOCK_ID -> {
+                val cfg = ClockConfig(
+                    BLUEOS_FASTFETCH_CLOCK_ID,
+                    resources.getString(R.string.clock_blueos_fastfetch_name),
+                    resources.getString(R.string.clock_blueos_fastfetch_description),
+                )
+                return BlueOSCustomClockController(ctx, cfg, settings.seedColor) { c, compact ->
+                    FastfetchClockView(c, compact)
+                }
+            }
+            BLUEOS_MATRIX_CLOCK_ID -> {
+                val cfg = ClockConfig(
+                    BLUEOS_MATRIX_CLOCK_ID,
+                    resources.getString(R.string.clock_blueos_matrix_name),
+                    resources.getString(R.string.clock_blueos_matrix_description),
+                )
+                return BlueOSCustomClockController(ctx, cfg, settings.seedColor) { c, compact ->
+                    DotMatrixClockView(c, compact)
+                }
+            }
         }
 
         val buffers = messageBuffers ?: ClockMessageBuffers(ClockLogger.DEFAULT_MESSAGE_BUFFER)
@@ -95,6 +127,23 @@ constructor(
     override fun getClockPickerConfig(settings: ClockSettings): ClockPickerConfig {
         if (getClocks().all { it.clockId != settings.clockId }) {
             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
+        }
+
+        when (settings.clockId) {
+            BLUEOS_FASTFETCH_CLOCK_ID -> return ClockPickerConfig(
+                BLUEOS_FASTFETCH_CLOCK_ID,
+                resources.getString(R.string.clock_blueos_fastfetch_name),
+                resources.getString(R.string.clock_blueos_fastfetch_description),
+                BlueOSClockThumbnails.forClockId(BLUEOS_FASTFETCH_CLOCK_ID, resources),
+                isReactiveToTone = true,
+            )
+            BLUEOS_MATRIX_CLOCK_ID -> return ClockPickerConfig(
+                BLUEOS_MATRIX_CLOCK_ID,
+                resources.getString(R.string.clock_blueos_matrix_name),
+                resources.getString(R.string.clock_blueos_matrix_description),
+                BlueOSClockThumbnails.forClockId(BLUEOS_MATRIX_CLOCK_ID, resources),
+                isReactiveToTone = true,
+            )
         }
 
         val fontAxes = getDefaultAxes(settings).merge(settings.axes)

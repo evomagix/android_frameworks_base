@@ -81,6 +81,17 @@ public class PhoneStatusBarView extends FrameLayout {
      */
     private int mCutoutSideNudge = 0;
 
+    private final Runnable mAxIslandCoverListener = () -> {
+        float alpha = com.android.systemui.axdynamicbar.ui.AxDynamicBarStatusBarBridge
+                .getStatusBarAlpha();
+        View contents = findViewById(R.id.status_bar_contents);
+        if (contents != null) contents.setTransitionAlpha(alpha);
+        View centered = findViewById(R.id.centered_area);
+        if (centered != null) centered.setTransitionAlpha(alpha);
+    };
+
+    private final Runnable mAxIslandLayoutListener = this::requestLayout;
+
     public PhoneStatusBarView(Context context, AttributeSet attrs) {
         super(context, attrs);
     }
@@ -130,6 +141,11 @@ public class PhoneStatusBarView extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        com.android.systemui.axdynamicbar.ui.AxDynamicBarStatusBarBridge
+                .addStatusBarCoverListener(mAxIslandCoverListener);
+        com.android.systemui.axdynamicbar.ui.AxDynamicBarStatusBarBridge
+                .addStatusBarLayoutListener(mAxIslandLayoutListener);
+        mAxIslandCoverListener.run();
         if (updateDisplayParameters()) {
             updateLayoutForCutout();
         }
@@ -145,6 +161,10 @@ public class PhoneStatusBarView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        com.android.systemui.axdynamicbar.ui.AxDynamicBarStatusBarBridge
+                .removeStatusBarCoverListener(mAxIslandCoverListener);
+        com.android.systemui.axdynamicbar.ui.AxDynamicBarStatusBarBridge
+                .removeStatusBarLayoutListener(mAxIslandLayoutListener);
         super.onDetachedFromWindow();
         unregisterBatteryBarObservers();
         mDisplayCutout = null;

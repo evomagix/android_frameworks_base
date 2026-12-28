@@ -59,6 +59,7 @@ import android.os.WorkSource;
 import android.os.WorkSource.WorkChain;
 import android.provider.Settings;
 import android.telephony.TelephonyManager;
+import android.text.TextUtils;
 import android.util.ArrayMap;
 import android.util.EventLog;
 import android.util.Slog;
@@ -127,6 +128,11 @@ public class Notifier {
     private static final int MSG_SCREEN_POLICY = 7;
     private static final int MSG_WIRED_CHARGING_DISCONNECTED = 8;
     private static final int MSG_WIRELESS_CHARGING_INTERRUPTED = 9;
+    private static final int MSG_BATTERY_FULL = 10;
+
+    // Dedicated sounds for unplugging and full battery (Settings.Global, URI/path or "silent")
+    private static final String BLUEOS_CHARGING_STOPPED_SOUND = "blueos_charging_stopped_sound";
+    private static final String BLUEOS_BATTERY_FULL_SOUND = "blueos_battery_full_sound";
 
     private static final long[] CHARGING_VIBRATION_TIME = {
             40, 40, 40, 40, 40, 40, 40, 40, 40, // ramp-up sampling rate = 40ms
@@ -1076,6 +1082,21 @@ public class Notifier {
     }
 
     /**
+     * Called when the battery reaches 100% while charging - plays full-battery feedback sound.
+     */
+    public void onBatteryFull(@UserIdInt int userId) {
+        if (DEBUG) {
+            Slog.d(TAG, "onBatteryFull");
+        }
+
+        mSuspendBlocker.acquire();
+        Message msg = mHandler.obtainMessage(MSG_BATTERY_FULL);
+        msg.setAsynchronous(true);
+        msg.arg1 = userId;
+        mHandler.sendMessage(msg);
+    }
+
+    /**
      * Called when wired charging has started - to provide user feedback
      */
     public void onWiredChargingStarted(@UserIdInt int userId) {
@@ -1291,6 +1312,13 @@ public class Notifier {
     };
 
     private void playChargingStartedFeedback(@UserIdInt int userId, boolean wireless) {
+        playChargingFeedback(userId, wireless ? Settings.Global.WIRELESS_CHARGING_STARTED_SOUND
+                : Settings.Global.CHARGING_STARTED_SOUND, null /* fallbackSetting */,
+                true /* allowVibration */, "Charging started");
+    }
+
+    private void playChargingFeedback(@UserIdInt int userId, String soundSetting,
+            String fallbackSetting, boolean allowVibration, String reason) {
         if (!isChargingFeedbackEnabled(userId)) {
             return;
         }
@@ -1304,19 +1332,23 @@ public class Notifier {
         // vibrate & play sound on a background thread
         mBackgroundExecutor.execute(() -> {
             // vibrate
-            final boolean vibrate = Settings.Secure.getIntForUser(mContext.getContentResolver(),
+            final boolean vibrate = allowVibration && Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(),
                     Settings.Secure.CHARGING_VIBRATION_ENABLED, 1, userId) != 0;
             if (vibrate) {
                 mVibrator.vibrate(Process.SYSTEM_UID, mContext.getOpPackageName(),
-                        CHARGING_VIBRATION_EFFECT, /* reason= */ "Charging started",
+                        CHARGING_VIBRATION_EFFECT, reason,
                         HARDWARE_FEEDBACK_VIBRATION_ATTRIBUTES);
             }
 
             // play sound
-            final String soundPath = Settings.Global.getString(mContext.getContentResolver(),
-                    wireless ? Settings.Global.WIRELESS_CHARGING_STARTED_SOUND
-                            : Settings.Global.CHARGING_STARTED_SOUND);
-            if ("silent".equals(soundPath)) {
+            String soundPath = Settings.Global.getString(mContext.getContentResolver(),
+                    soundSetting);
+            if (TextUtils.isEmpty(soundPath) && fallbackSetting != null) {
+                soundPath = Settings.Global.getString(mContext.getContentResolver(),
+                        fallbackSetting);
+            }
+            if (TextUtils.isEmpty(soundPath) || "silent".equals(soundPath)) {
                 mIsPlayingChargingStartedFeedback.set(false);
                 return;
             }
@@ -1353,7 +1385,16 @@ public class Notifier {
     }
 
     private void showChargingStopped(@UserIdInt int userId, boolean wireless) {
-        playChargingStartedFeedback(userId, wireless);
+        playChargingFeedback(userId, BLUEOS_CHARGING_STOPPED_SOUND,
+                wireless ? Settings.Global.WIRELESS_CHARGING_STARTED_SOUND
+                        : Settings.Global.CHARGING_STARTED_SOUND,
+                true /* allowVibration */, "Charging stopped");
+        mSuspendBlocker.release();
+    }
+
+    private void showBatteryFull(@UserIdInt int userId) {
+        playChargingFeedback(userId, BLUEOS_BATTERY_FULL_SOUND,
+                null /* fallbackSetting */, false /* allowVibration */, "Battery full");
         mSuspendBlocker.release();
     }
 
@@ -1666,6 +1707,9 @@ public class Notifier {
                     break;
                 case MSG_WIRED_CHARGING_STARTED:
                     showWiredChargingStarted(msg.arg1);
+                    break;
+                case MSG_BATTERY_FULL:
+                    showBatteryFull(msg.arg1);
                     break;
                 case MSG_SCREEN_POLICY:
                     screenPolicyChanging(msg.arg1, msg.arg2);

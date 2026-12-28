@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+     SPDX-License-Identifier: Apache-2.0
+     Based on BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
+-->
+<resources>
+    <string name="clock_blueos_fastfetch_name" translatable="false">Fastfetch</string>
+    <string name="clock_blueos_fastfetch_description">Terminal-style lock screen clock with live system telemetry</string>
+    <string name="clock_blueos_matrix_name" translatable="false">Dot Matrix</string>
+    <string name="clock_blueos_matrix_description">Precision 7×9 LED dot-matrix clock with customizable shapes</string>
+</resources>

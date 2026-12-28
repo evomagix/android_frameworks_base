@@ -121,6 +121,7 @@ public class ImageWallpaper extends WallpaperService {
         static final int MIN_SURFACE_HEIGHT = 128;
         private Bitmap mBitmap;
         private boolean mWideColorGamut = false;
+        private com.android.systemui.custom.BlueOSWallpaperWeather mBlueOSWeather;
 
         /*
          * Counter to unload the bitmap as soon as possible.
@@ -199,11 +200,80 @@ public class ImageWallpaper extends WallpaperService {
             getDisplayContext().getSystemService(DisplayManager.class)
                     .registerDisplayListener(this, null);
             getDisplaySizeAndUpdateColorExtractor();
+
+            mBlueOSWeather = new com.android.systemui.custom.BlueOSWallpaperWeather(
+                    getDisplayContext(),
+                    new android.os.Handler(mWorker != null ? mWorker.getLooper()
+                            : android.os.Looper.getMainLooper()),
+                    draw -> blueOSRender(draw),
+                    () -> {
+                        blueOSFeedWeather();
+                        return kotlin.Unit.INSTANCE;
+                    });
+            mBlueOSWeather.attach();
             Trace.endSection();
+        }
+
+        private boolean blueOSRender(
+                kotlin.jvm.functions.Function1<? super Canvas, kotlin.Unit> draw) {
+            synchronized (mSurfaceLock) {
+                if (mSurfaceHolder == null) return false;
+                Surface surface = mSurfaceHolder.getSurface();
+                if (surface == null || !surface.isValid()) return false;
+                Canvas canvas;
+                try {
+                    canvas = mWideColorGamut
+                            ? surface.lockHardwareWideColorGamutCanvas()
+                            : surface.lockHardwareCanvas();
+                } catch (IllegalStateException e) {
+                    return false;
+                }
+                if (canvas == null) return false;
+                try {
+                    draw.invoke(canvas);
+                } finally {
+                    surface.unlockCanvasAndPost(canvas);
+                }
+                return true;
+            }
+        }
+
+        private void blueOSFeedWeather() {
+            mLongExecutor.execute(() -> {
+                synchronized (mLock) {
+                    if (isBitmapLoaded()) {
+                        blueOSGiveBitmap(mBitmap);
+                    } else {
+                        mDrawn = false;
+                        loadWallpaperAndDrawFrameInternal();
+                    }
+                }
+            });
+        }
+
+        private void blueOSGiveBitmap(Bitmap bitmap) {
+            if (mBlueOSWeather == null || !mBlueOSWeather.getWanted() || bitmap == null) return;
+            Rect frame;
+            synchronized (mSurfaceLock) {
+                if (mSurfaceHolder == null) return;
+                frame = mSurfaceHolder.getSurfaceFrame();
+            }
+            mBlueOSWeather.setBitmap(bitmap, frame.width(), frame.height());
+        }
+
+        @Override
+        public void onVisibilityChanged(boolean visible) {
+            if (mBlueOSWeather != null) mBlueOSWeather.setVisible(visible);
+        }
+
+        @Override
+        public void onZoomChanged(float zoom) {
+            if (mBlueOSWeather != null) mBlueOSWeather.busy();
         }
 
         @Override
         public void onDestroy() {
+            if (mBlueOSWeather != null) mBlueOSWeather.detach();
             Context context = getDisplayContext();
             if (context != null) {
                 DisplayManager displayManager = context.getSystemService(DisplayManager.class);
@@ -226,6 +296,9 @@ public class ImageWallpaper extends WallpaperService {
         public void onSurfaceChanged(SurfaceHolder holder, int format, int width, int height) {
             if (DEBUG) {
                 Log.d(TAG, "onSurfaceChanged: width=" + width + ", height=" + height);
+            }
+            if (mBlueOSWeather != null) {
+                mBlueOSWeather.setSurfaceSize(width, height);
             }
         }
 
@@ -298,7 +371,9 @@ public class ImageWallpaper extends WallpaperService {
             if (canvas != null) {
                 Rect dest = mSurfaceHolder.getSurfaceFrame();
                 try {
-                    canvas.drawBitmap(bitmap, null, dest, null);
+                    if (mBlueOSWeather == null || !mBlueOSWeather.drawInto(canvas)) {
+                        canvas.drawBitmap(bitmap, null, dest, null);
+                    }
                     mDrawn = true;
                 } finally {
                     surface.unlockCanvasAndPost(canvas);
@@ -398,6 +473,7 @@ public class ImageWallpaper extends WallpaperService {
                 Trace.beginSection("WPMS.wallpaperSupportsWcg");
                 mWideColorGamut = mWallpaperManager.wallpaperSupportsWcg(getSourceFlag());
                 Trace.endSection();
+                blueOSGiveBitmap(bitmap);
 
                 // +2 usages for the color extraction and the delayed unload.
                 mBitmapUsages += 2;

@@ -37,6 +37,7 @@ import androidx.collection.ArrayMap;
 import com.android.app.animation.Interpolators;
 import com.android.internal.statusbar.StatusBarIcon;
 import com.android.settingslib.Utils;
+import com.android.systemui.axdynamicbar.ui.AxDynamicBarStatusBarBridge;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.StatusBarIconView;
 import com.android.systemui.statusbar.notification.shared.NotificationMinimalism;
@@ -441,10 +442,45 @@ public class NotificationIconContainer extends ViewGroup {
         if (isLastChild) {
             return translationX + iconSize > layoutEnd;
         } else {
-            // If the child is not the last child, we need to ensure that we have room for the next
-            // icon and the dot. The dot could be as large as an icon, so verify that we have room
-            // for 2 icons.
-            return translationX + iconSize * 2f > layoutEnd;
+            // BlueOS 1.1.1: exact dot reserve so icons fit cleanly beside the Dynamic Bar.
+            float dotReserve = Math.max(mStaticDotDiameter + mDotPadding,
+                    (iconSize + mStaticDotDiameter) * 0.5f);
+            return translationX + iconSize + dotReserve > layoutEnd;
+        }
+    }
+
+    private int mIslandIcons;
+    private float mIslandStep;
+
+    /**
+     * Beside an active Dynamic Bar pill, tighten notification icons slightly before overflowing
+     * into a dot so more icons stay visible.
+     */
+    private void fitBesideIsland(int maxVisibleIcons) {
+        mIslandIcons = 0;
+        int count = getChildCount();
+        if (count < 2 || mIconSize <= 0 || !mIsStaticLayout || !mLogTag.startsWith("statusbar")
+                || !AxDynamicBarStatusBarBridge.isChipActive()
+                || getDrawingScale(getChildAt(0)) != 1f) {
+            return;
+        }
+        float room = getRightBound() - getLeftBound();
+        int wanted = Math.min(count, maxVisibleIcons);
+        if (wanted <= 0 || !isOverflowing(wanted == count, (wanted - 1) * mIconSize, room, mIconSize)) {
+            return;
+        }
+        float picture = Math.min(mIconSize, getResources().getDimensionPixelSize(
+                com.android.internal.R.dimen.status_bar_icon_size_sp) * 0.7f);
+        float blank = (mIconSize - picture) / 2f;
+        for (int n = wanted; n > 0; n--) {
+            float step = n < count
+                    ? (room - blank - mStaticDotDiameter) / n
+                    : (room - mIconSize + blank) / (n - 1);
+            if (step >= picture + mStaticDotDiameter / 2f) {
+                mIslandIcons = n;
+                mIslandStep = Math.min(step, mIconSize);
+                return;
+            }
         }
     }
 
@@ -469,6 +505,7 @@ public class NotificationIconContainer extends ViewGroup {
             }
         }
         float layoutRight = getRightBound();
+        fitBesideIsland(maxVisibleIcons);
         mVisualOverflowStart = 0;
         mFirstVisibleIconState = null;
         for (int i = 0; i < childCount; i++) {
@@ -493,20 +530,27 @@ public class NotificationIconContainer extends ViewGroup {
 
             final boolean forceOverflow =
                     shouldForceOverflow(i, iconState.iconAppearAmount, maxVisibleIcons);
-            final boolean isOverflowing = forceOverflow || isOverflowing(
-                    /* isLastChild= */ i == lastVisibleIndex, translationX,
-                    layoutRight + mIconSpacing, mIconSize + mIconSpacing);
+            final boolean isOverflowing = forceOverflow || (mIslandIcons > 0
+                    ? i >= mIslandIcons
+                    : isOverflowing(/* isLastChild= */ i == lastVisibleIndex, translationX,
+                            layoutRight + mIconSpacing, mIconSize + mIconSpacing));
 
             // First icon to overflow.
             if (mFirstOverflowIndex == -1 && isOverflowing) {
                 mFirstOverflowIndex = i;
                 mWasOverflowForced = forceOverflow;
                 mVisualOverflowStart = translationX;
+                if (mIslandIcons > 0) {
+                    mVisualOverflowStart = getRightBound() - (mIconSize + mStaticDotDiameter) / 2f;
+                    if (mIslandStep >= mIconSize) {
+                        mVisualOverflowStart = Math.min(mVisualOverflowStart, translationX);
+                    }
+                }
             }
 
             final float drawingScale = getDrawingScale(view);
             translationX += iconState.iconAppearAmount
-                    * (view.getWidth() * drawingScale + mIconSpacing);
+                    * (mIslandIcons > 0 ? mIslandStep : (view.getWidth() * drawingScale + mIconSpacing));
         }
         if (mFirstOverflowIndex != -1) {
             translationX = mVisualOverflowStart;

@@ -64,6 +64,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.pm.UserInfo;
+import android.database.ContentObserver;
 import android.graphics.Matrix;
 import android.hardware.biometrics.BiometricSourceType;
 import android.media.AudioAttributes;
@@ -1776,6 +1777,20 @@ public class KeyguardViewMediator implements CoreStartable,
         mUiBgExecutor.execute(() -> mPM.userActivity(mSystemClock.uptimeMillis(), false));
     }
 
+    private void reloadLockSounds() {
+        final ContentResolver cr = mContext.getContentResolver();
+        final String lockPath = Settings.Global.getString(cr, Settings.Global.LOCK_SOUND);
+        final String unlockPath = Settings.Global.getString(cr, Settings.Global.UNLOCK_SOUND);
+        if (mLockSoundId != 0) {
+            mLockSounds.unload(mLockSoundId);
+        }
+        if (mUnlockSoundId != 0) {
+            mLockSounds.unload(mUnlockSoundId);
+        }
+        mLockSoundId = lockPath != null ? mLockSounds.load(lockPath, 1) : 0;
+        mUnlockSoundId = unlockPath != null ? mLockSounds.load(unlockPath, 1) : 0;
+    }
+
     private void setupLocked() {
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_SHUTDOWN);
@@ -1848,6 +1863,18 @@ public class KeyguardViewMediator implements CoreStartable,
         if (soundPath == null || mTrustedSoundId == 0) {
             Log.w(TAG, "failed to load trusted sound from " + soundPath);
         }
+
+        // Reload lock/unlock sounds immediately when changed in Settings
+        final ContentObserver lockSoundObserver = new ContentObserver(mHandler) {
+            @Override
+            public void onChange(boolean selfChange) {
+                reloadLockSounds();
+            }
+        };
+        cr.registerContentObserver(Settings.Global.getUriFor(Settings.Global.LOCK_SOUND),
+                false, lockSoundObserver);
+        cr.registerContentObserver(Settings.Global.getUriFor(Settings.Global.UNLOCK_SOUND),
+                false, lockSoundObserver);
 
         int lockSoundDefaultAttenuation = mContext.getResources().getInteger(
                 com.android.internal.R.integer.config_lockSoundVolumeDb);

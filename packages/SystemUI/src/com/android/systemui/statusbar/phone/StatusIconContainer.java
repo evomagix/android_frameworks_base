@@ -33,6 +33,7 @@ import android.util.Log;
 import android.view.View;
 
 import com.android.keyguard.AlphaOptimizedLinearLayout;
+import com.android.systemui.axdynamicbar.ui.AxDynamicBarStatusBarBridge;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.StatusIconDisplayable;
 import com.android.systemui.statusbar.notification.stack.AnimationFilter;
@@ -62,6 +63,7 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
 
     private int mDotPadding;
     private int mIconSpacing;
+    private float mIslandTighten;
     private int mStaticDotDiameter;
     private int mUnderflowWidth;
     private int mUnderflowStart = 0;
@@ -116,7 +118,8 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
         mIconSpacing = getResources().getDimensionPixelSize(R.dimen.status_bar_system_icon_spacing);
         int radius = getResources().getDimensionPixelSize(R.dimen.overflow_dot_radius);
         mStaticDotDiameter = 2 * radius;
-        mUnderflowWidth = mIconDotFrameWidth + (MAX_DOTS - 1) * (mStaticDotDiameter + mDotPadding);
+        // BlueOS 1.1.1: dot takes its own width so one more icon fits beside the pill
+        mUnderflowWidth = MAX_DOTS * mStaticDotDiameter + (MAX_DOTS + 1) * mDotPadding;
     }
 
     @Override
@@ -194,6 +197,15 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
             } else {
                 totalWidth += getViewTotalMeasuredWidth(child) + spacing;
             }
+        }
+        mIslandTighten = 0f;
+        int over = totalWidth - specWidth;
+        if (mShouldRestrictIcons && over > 0 && widthMode != MeasureSpec.UNSPECIFIED
+                && visibleCount > 0 && AxDynamicBarStatusBarBridge.isChipActive()) {
+            float most = 2.5f * getResources().getDisplayMetrics().density;
+            float needed = over / (Math.min(visibleCount, maxVisible) + 1f);
+            mIslandTighten = Math.min(needed, most);
+            if (needed <= most) totalWidth = specWidth;
         }
         setMeasuredDimension(
                 getMeasuredWidth(widthMode, specWidth, totalWidth),
@@ -319,7 +331,7 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
     private void calculateIconTranslations() {
         mLayoutStates.clear();
         float width = getWidth();
-        float translationX = width - getPaddingEnd();
+        float translationX = width - getPaddingEnd() + mIslandTighten;
         float contentStart = getPaddingStart();
         int childCount = getChildCount();
         // Underflow === don't show content until that index
@@ -347,7 +359,7 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
             mLayoutStates.add(0, childState);
 
             // Shift translationX over by mIconSpacing for the next view.
-            translationX -= mIconSpacing;
+            translationX -= mIconSpacing - mIslandTighten;
         }
 
         // Show either 1-MAX_ICONS icons, or (MAX_ICONS - 1) icons + overflow
@@ -382,7 +394,7 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
         if (firstUnderflowIndex != -1) {
             int totalDots = 0;
             int dotWidth = mStaticDotDiameter + mDotPadding;
-            int dotOffset = mUnderflowStart + mUnderflowWidth - mIconDotFrameWidth;
+            int dotOffset = mUnderflowStart + (mUnderflowWidth - mIconDotFrameWidth) / 2;
             for (int i = firstUnderflowIndex; i >= 0; i--) {
                 StatusIconState state = mLayoutStates.get(i);
                 if (totalDots < MAX_DOTS) {

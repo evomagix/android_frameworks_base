@@ -490,6 +490,7 @@ android_library {
         "//frameworks/libs/systemui:compilelib",
         "com.android.systemui.bundle.phone_api",
         "SystemUI-res",
+        "WeatherEffectsGraphicsLib",
         "WifiTrackerLib",
         "WindowManager-Shell",
         "PlatformAnimationLib",

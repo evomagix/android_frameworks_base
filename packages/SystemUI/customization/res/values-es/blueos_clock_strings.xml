@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 m89wppy (BlueOS)
+     SPDX-License-Identifier: Apache-2.0
+     Based on BlueOS by m89wppy: https://github.com/m89wppy/BlueOS
+-->
+<resources>
+    <string name="clock_blueos_fastfetch_description">Reloj de pantalla de bloqueo estilo terminal con telemetría del sistema</string>
+    <string name="clock_blueos_matrix_description">Reloj LED matricial 7×9 con formas y diseño personalizables</string>
+</resources>

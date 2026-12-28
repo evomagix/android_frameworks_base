@@ -31,6 +31,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.PrintWriterPrinter;
 
@@ -65,6 +66,10 @@ class SoundEffectsHelper {
 
     /* Sound effect file names  */
     private static final String SOUND_EFFECTS_PATH = "/media/audio/ui/";
+
+    private static final String CUSTOM_TOUCH_SOUND = "custom_touch_sound";
+    private static final String TOUCH_SOUND_STOCK = "android";
+    private static final String TOUCH_SOUND_FILE = "Effect_Tick.ogg";
 
     private static final int EFFECT_NOT_IN_SOUND_POOL = 0; // SoundPool sample IDs > 0
 
@@ -324,6 +329,14 @@ class SoundEffectsHelper {
     private static final int SOUND_EFFECTS_LOAD_TIMEOUT_MS = 15000;
 
     private String getResourceFilePath(Resource res) {
+        if (TOUCH_SOUND_FILE.equals(res.mFileName)) {
+            String touchSound = Settings.Global.getString(mContext.getContentResolver(),
+                    CUSTOM_TOUCH_SOUND);
+            if (touchSound != null && !TOUCH_SOUND_STOCK.equals(touchSound)
+                    && new File(touchSound).isFile()) {
+                return touchSound;
+            }
+        }
         String filePath = Environment.getProductDirectory() + SOUND_EFFECTS_PATH + res.mFileName;
         if (!new File(filePath).isFile()) {
             filePath = Environment.getRootDirectory() + SOUND_EFFECTS_PATH + res.mFileName;

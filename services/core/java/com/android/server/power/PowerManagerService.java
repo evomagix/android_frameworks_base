@@ -3126,6 +3126,11 @@ public final class PowerManagerService extends SystemService
                 }
             }
 
+            if (mBootCompleted && wasPowered && mIsPowered
+                    && oldBatteryLevel > 0 && oldBatteryLevel < 100 && mBatteryLevel >= 100) {
+                mNotifier.onBatteryFull(mUserId);
+            }
+
             if (mBatterySaverSupported) {
                 mBatterySaverStateMachine.setBatteryStatus(mIsPowered, mBatteryLevel,
                         mBatteryLevelLow);

@@ -38,6 +38,7 @@ import android.app.ActivityManager;
 import android.companion.virtualdevice.flags.Flags;
 import android.content.ComponentName;
 import android.content.Context;
+import com.android.systemui.custom.BlueOSBackFan;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
@@ -1245,6 +1246,9 @@ public class EdgeBackGestureHandler {
                     mGestureBlockingActivityRunning.get(), mIsInPip, mDisplaySize,
                     mEdgeWidthLeft, mLeftInset, mEdgeWidthRight, mRightInset,
                     displayBackGestureHandler.getExcludeRegion()));
+        } else if (BlueOSBackFan.isOpen()) {
+            BlueOSBackFan.onTouch(ev);
+            return;
         } else if (mAllowGesture || mLogGesture) {
             boolean mLastFrameThresholdCrossed = mThresholdCrossed;
             if (!mThresholdCrossed) {
@@ -1311,6 +1315,17 @@ public class EdgeBackGestureHandler {
             }
 
             if (mAllowGesture) {
+                if (action == MotionEvent.ACTION_MOVE && mThresholdCrossed
+                        && !mIsTrackpadThreeFingerSwipe && !mUsingThreeButtonNav) {
+                    BlueOSBackFan.onBackMove(mContext, ev, mDownPoint.x, mDownPoint.y,
+                            mIsOnLeftEdge, () -> cancelGesture(ev));
+                    if (BlueOSBackFan.isOpen()) {
+                        return;
+                    }
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    BlueOSBackFan.reset();
+                }
                 // forward touch
                 displayBackGestureHandler.onMotionEvent(ev);
                 dispatchToBackAnimation(ev);
