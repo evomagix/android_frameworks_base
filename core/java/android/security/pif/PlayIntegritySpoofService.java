@@ -582,11 +582,15 @@ public final class PlayIntegritySpoofService {
 
         props.putIfAbsent("init.svc.adbd", "stopped");
         props.putIfAbsent("sys.usb.state", "mtp");
+        props.putIfAbsent("sys.usb.config", "mtp");
+        props.putIfAbsent("persist.sys.usb.config", "mtp");
+        // Pin ro.board.first_api_level to 32 for VSR-12 attestation while
+        // ro.product.first_api_level tracks the spoofed Pixel model's launch SDK.
+        props.putIfAbsent("ro.board.first_api_level", "32");
 
         String initialSdk = resolveDeviceInitialSdk(
                 mBuildFields.get("DEVICE"), mDeviceInitialSdkInt);
         if (initialSdk != null && !initialSdk.isEmpty()) {
-            props.putIfAbsent("ro.board.first_api_level", initialSdk);
             props.putIfAbsent("ro.product.first_api_level", initialSdk);
         }
         putPropIfPresent(props, "ro.build.fingerprint", mBuildFields.get("FINGERPRINT"));
