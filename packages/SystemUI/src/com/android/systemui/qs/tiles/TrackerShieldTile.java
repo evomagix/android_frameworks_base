@@ -53,11 +53,12 @@ import javax.inject.Inject;
  * "observe only" flag is not a second switch, because a tile that can be on while
  * nothing is enforced is a lie the user has no way to see through.
  */
-public class TrackerShieldTile extends SecureQSTile<BooleanState> {
+public class TrackerShieldTile extends QSTileImpl<BooleanState> {
 
     public static final String TILE_SPEC = "tracker_shield";
     private static final long EFFECTIVE_REFRESH_DELAY_MS = 1500L;
 
+    private final KeyguardStateController mKeyguard;
     private final SettingObserver mEnabled;
     private final SettingObserver mObserveOnly;
     private boolean mListening;
@@ -79,7 +80,8 @@ public class TrackerShieldTile extends SecureQSTile<BooleanState> {
             KeyguardStateController keyguardStateController
     ) {
         super(host, uiEventLogger, backgroundLooper, mainHandler, falsingManager, metricsLogger,
-                statusBarStateController, activityStarter, qsLogger, keyguardStateController);
+                statusBarStateController, activityStarter, qsLogger);
+        mKeyguard = keyguardStateController;
         mEnabled = new SettingObserver(secureSettings, mHandler,
                 Settings.Secure.TRACKER_SHIELD_ENABLED, UserHandle.USER_SYSTEM) {
             @Override
@@ -143,10 +145,15 @@ public class TrackerShieldTile extends SecureQSTile<BooleanState> {
     }
 
     @Override
-    protected void handleClick(@Nullable Expandable expandable, boolean keyguardShowing) {
-        if (checkKeyguard(expandable, keyguardShowing)) {
+    protected void handleClick(@Nullable Expandable expandable) {
+        if (mKeyguard != null && mKeyguard.isMethodSecure() && mKeyguard.isShowing()) {
+            mActivityStarter.postQSRunnableDismissingKeyguard(this::toggleTrackerShield);
             return;
         }
+        toggleTrackerShield();
+    }
+
+    private void toggleTrackerShield() {
         final TrackerShieldManager manager = TrackerShieldManager.getInstance();
         if (manager == null) {
             return;
@@ -212,6 +219,6 @@ public class TrackerShieldTile extends SecureQSTile<BooleanState> {
 
     @Override
     public int getMetricsCategory() {
-        return MetricsEvent.VOLTAGE;
+        return MetricsEvent.VIEW_UNKNOWN;
     }
 }

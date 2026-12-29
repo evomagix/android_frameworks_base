@@ -135,7 +135,7 @@ constructor(
         viewModel.interactor.onAlertReplyCaptureRequested = { enabled -> setReplyCapture(enabled) }
 
         viewModel.chipState
-            .map { it.events.isNotEmpty() }
+            .map { it != null && it.allEvents.isNotEmpty() }
             .distinctUntilChanged()
             .onEach { active -> AxDynamicBarStatusBarBridge.setChipActive(active) }
             .launchIn(applicationScope)

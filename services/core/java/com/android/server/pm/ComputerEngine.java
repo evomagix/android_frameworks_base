@@ -1703,15 +1703,6 @@ public class ComputerEngine implements Computer {
                 p.getSigningDetails()) == PackageManager.SIGNATURE_MATCH;
     }
 
-    private boolean isPlatformSignedPackage(AndroidPackage p) {
-        if ("android".equals(p.getPackageName())) {
-            return true;
-        }
-        final PackageStateInternal platformPs = mSettings.getPackage("android");
-        return platformPs != null && compareSignatures(platformPs.getSigningDetails(),
-                p.getSigningDetails()) == PackageManager.SIGNATURE_MATCH;
-    }
-
     public final PackageInfo generatePackageInfo(PackageStateInternal ps,
             @PackageManager.PackageInfoFlagsBits long flags, int userId) {
         if (!mUserManager.exists(userId)) return null;

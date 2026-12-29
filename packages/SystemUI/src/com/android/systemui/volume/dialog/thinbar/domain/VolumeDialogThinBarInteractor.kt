@@ -1,6 +1,6 @@
 package com.android.systemui.volume.dialog.thinbar.domain
 
-import android.provider.Settings
+import lineageos.providers.LineageSettings
 import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogPlugin
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogPluginScope
@@ -28,7 +28,7 @@ constructor(
 
     val isOnLeft: StateFlow<Boolean> =
         secureSettingsRepository
-            .intSetting(Settings.Secure.VOLUME_PANEL_ON_LEFT, 0)
+            .intSetting(LineageSettings.Secure.VOLUME_PANEL_ON_LEFT, 0)
             .map { it != 0 }
             .stateIn(coroutineScope, SharingStarted.Eagerly, false)
 

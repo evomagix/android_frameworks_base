@@ -658,7 +658,7 @@ public final class AccessibilityManager {
         }
         try {
             if (android.security.gameprops.GamePropsSpoofService.getInstance()
-                    .isHideAccessibility(pkg)) {
+                    .isAccessibilityHidden(pkg)) {
                 return true;
             }
             android.app.Application app = android.app.ActivityThread.currentApplication();

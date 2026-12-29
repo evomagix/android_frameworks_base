@@ -148,7 +148,7 @@ final class DuckRkpV1 {
         byte[] protectedHeaders = encode(new Map().put(number(1), number(5)));
         byte[] payload = encode(publicKey);
         byte[] prk = hmac(new byte[32], new byte[32]);
-        byte[] info = "Key to MAC public keys\^A".getBytes(StandardCharsets.UTF_8);
+        byte[] info = "Key to MAC public keys\u0001".getBytes(StandardCharsets.UTF_8);
         byte[] macKey = hmac(prk, info);
         byte[] tag = hmac(macKey, encode(arrayOf(text("MAC0"), bytes(protectedHeaders),
                 bytes(new byte[0]), bytes(payload))));

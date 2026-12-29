@@ -12146,7 +12146,7 @@ public final class Settings {
             if (pkg == null || pkg.isEmpty()) return false;
             try {
                 return android.security.gameprops.GamePropsSpoofService.getInstance()
-                        .isHideAccessibility(pkg);
+                        .isAccessibilityHidden(pkg);
             } catch (Throwable ignored) {
                 return false;
             }

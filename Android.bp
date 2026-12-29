@@ -281,7 +281,6 @@ java_defaults {
     ],
     srcs: [
         ":framework-non-updatable-sources",
-        ":android.security.postprocessor-java-source",
         "core/java/**/*.logtags",
         ":apex-info-list",
     ],
