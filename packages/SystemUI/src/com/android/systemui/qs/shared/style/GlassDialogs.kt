@@ -18,6 +18,8 @@ import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
+import android.os.UserHandle
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -118,7 +120,12 @@ object GlassDialogs {
         private var blur: BackgroundBlurDrawable? = null
 
         override fun draw(canvas: Canvas) {
-            val intensity = (BlurUtils.instance?.blurPercentage ?: 100) / 100f
+            val intensity = Settings.System.getIntForUser(
+                window.context.contentResolver,
+                "custom_qs_blur_intensity",
+                100,
+                UserHandle.USER_CURRENT,
+            ).coerceIn(0, 150) / 100f
             val blurRadius = (LiquidGlassTune.f("cos_panel_blur", 62.0f) * intensity).toInt()
             if (blurRadius <= 0) return
             val root = window.peekDecorView()?.viewRootImpl ?: return

@@ -148,7 +148,7 @@ public final class DuckRkpManager {
                 mRejectedStatus = saved.optInt("rejected_status",
                         isPermanentFailure(mFailure, mDetail) ? mDetail : 0);
                 if (mAutomaticPaused && (mFailure.equals("hal_unsupported")
-                        || mFailure.equals("hal_rejected")) && DuckRkpNative.available()) {
+                        || mFailure.equals("hal_rejected")) && false) {
                     mAutomaticPaused = false;
                     mFailure = "";
                     mFailures = 0;
@@ -188,7 +188,7 @@ public final class DuckRkpManager {
         boolean imported = hasImportedKeybox();
         boolean enabled = isEnabled();
         state.putBoolean("available", mLoaded && isQualcomm()
-                && (ServiceManager.isDeclared(DuckRkpV1.SERVICE) || DuckRkpNative.available()));
+                && ServiceManager.isDeclared(DuckRkpV1.SERVICE));
         state.putBoolean("enabled", enabled);
         state.putBoolean("busy", mBusy);
         state.putBoolean("imported", imported);
@@ -623,8 +623,7 @@ public final class DuckRkpManager {
             if (!mLoaded || mBusy || mAutomaticPaused || mRejectedStatus != 0
                     || !isEnabled() || !masterEnabled()
                     || hasImportedKeybox() || !isQualcomm()
-                    || !(ServiceManager.isDeclared(DuckRkpV1.SERVICE)
-                            || DuckRkpNative.available())) return;
+                    || !ServiceManager.isDeclared(DuckRkpV1.SERVICE)) return;
             long now = System.currentTimeMillis();
             long cooldown = Math.max(0,
                     COOLDOWN_MS - (SystemClock.elapsedRealtime() - mLastAttempt));

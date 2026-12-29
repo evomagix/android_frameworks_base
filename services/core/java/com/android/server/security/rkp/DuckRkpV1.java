@@ -88,7 +88,7 @@ final class DuckRkpV1 {
         progress.update("hardware");
         IRemotelyProvisionedComponent component = IRemotelyProvisionedComponent.Stub.asInterface(
                 ServiceManager.checkService(SERVICE));
-        boolean nativeAvailable = DuckRkpNative.available();
+        boolean nativeAvailable = false;
         int curve = RpcHardwareInfo.CURVE_NONE;
         if (component != null) {
             try {
@@ -144,7 +144,7 @@ final class DuckRkpV1 {
         byte[] csr;
         if (backend == 2) {
             progress.update("hardware");
-            csr = DuckRkpNative.signV2(publicKey, challenge);
+            throw new Failure("native_unavailable");
         } else {
             byte[] eek = null;
             for (DataItem entry : array(eekResponse.get(0))) {
@@ -160,7 +160,7 @@ final class DuckRkpV1 {
             if (eek == null || eek.length > HAL_LIMIT) throw new Failure("missing_eek");
             progress.update("hardware");
             if (backend == 1) {
-                csr = DuckRkpNative.signV1(publicKey, challenge, eek, Build.FINGERPRINT);
+                throw new Failure("native_unavailable");
             } else {
                 DeviceInfo deviceInfo = new DeviceInfo();
                 ProtectedData protectedData = new ProtectedData();
