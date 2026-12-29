@@ -127,7 +127,9 @@ import android.util.Slog;
 import android.util.SparseArray;
 import android.util.Xml;
 import android.util.proto.ProtoOutputStream;
+import android.security.pif.PlayIntegritySpoofService;
 
+import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.content.MicrogUtils;
 import com.android.internal.pm.pkg.component.ParsedActivity;
@@ -752,7 +754,11 @@ public class ComputerEngine implements Computer {
                                 && shouldFilterApplication(
                                 getPackageStateInternal(ai.applicationInfo.packageName,
                                         Process.SYSTEM_UID), filterCallingUid, userId);
-                if (!blockInstantResolution && !blockNormalResolution) {
+                final boolean blockHiddenRomResolution = !isCallerInstantApp
+                        && AppsFilterBase.shouldHideFromUid(
+                                this, filterCallingUid, comp.getPackageName());
+                if (!blockInstantResolution && !blockNormalResolution
+                        && !blockHiddenRomResolution) {
                     final ResolveInfo ri = new ResolveInfo();
                     ri.activityInfo = ai;
                     ri.userHandle = UserHandle.of(userId);
@@ -968,8 +974,10 @@ public class ComputerEngine implements Computer {
             final PackageStateInternal setting =
                     getPackageStateInternal(pkgName, Process.SYSTEM_UID);
 
-            if (setting != null && setting.getAndroidPackage() != null && (resolveForStart
-                    || !shouldFilterApplication(setting, filterCallingUid, userId))) {
+            if (setting != null && setting.getAndroidPackage() != null
+                    && ((resolveForStart && !AppsFilterBase.shouldHideFromUid(
+                                    this, filterCallingUid, pkgName))
+                            || !shouldFilterApplication(setting, filterCallingUid, userId))) {
                 final List<ResolveInfo> queryResult = mComponentResolver.queryActivities(this,
                         intent, resolvedType, flags, setting.getAndroidPackage().getActivities(),
                         userId);
@@ -1227,6 +1235,22 @@ public class ComputerEngine implements Computer {
         return null;
     }
 
+    @GuardedBy("mDefaultHomeCache")
+    private final SparseArray<String> mDefaultHomeCache = new SparseArray<>();
+
+    @Nullable
+    public final String getDefaultHome(@UserIdInt int userId) {
+        synchronized (mDefaultHomeCache) {
+            final int index = mDefaultHomeCache.indexOfKey(userId);
+            if (index >= 0) {
+                return mDefaultHomeCache.valueAt(index);
+            }
+            final String defaultHome = mDefaultAppProvider.getDefaultHome(userId);
+            mDefaultHomeCache.put(userId, defaultHome);
+            return defaultHome;
+        }
+    }
+
     /**
      * Report the 'Home' activity which is currently set as "always use this one". If non is set
      * then reports the most likely home activity or null if there are more than one.
@@ -1389,6 +1413,12 @@ public class ComputerEngine implements Computer {
         final boolean blockInstant = intent.isWebIntent() && areWebInstantAppsDisabled(userId);
         for (int i = resolveInfos.size() - 1; i >= 0; i--) {
             final ResolveInfo info = resolveInfos.get(i);
+            if (!resolveForStart && info.activityInfo != null
+                    && AppsFilterBase.shouldHideFromUid(
+                            this, filterCallingUid, info.activityInfo.packageName)) {
+                resolveInfos.remove(i);
+                continue;
+            }
             // remove locally resolved instant app web results when disabled
             if (info.isInstantAppAvailable && blockInstant) {
                 resolveInfos.remove(i);
@@ -1673,6 +1703,15 @@ public class ComputerEngine implements Computer {
                 p.getSigningDetails()) == PackageManager.SIGNATURE_MATCH;
     }
 
+    private boolean isPlatformSignedPackage(AndroidPackage p) {
+        if ("android".equals(p.getPackageName())) {
+            return true;
+        }
+        final PackageStateInternal platformPs = mSettings.getPackage("android");
+        return platformPs != null && compareSignatures(platformPs.getSigningDetails(),
+                p.getSigningDetails()) == PackageManager.SIGNATURE_MATCH;
+    }
+
     public final PackageInfo generatePackageInfo(PackageStateInternal ps,
             @PackageManager.PackageInfoFlagsBits long flags, int userId) {
         if (!mUserManager.exists(userId)) return null;
@@ -1754,6 +1793,42 @@ public class ComputerEngine implements Computer {
             });
 
             if (ps.isSystem()) {
+            }
+
+            if (ps.isSystem()) {
+                try {
+                    String[] callingPackages = getPackagesForUid(callingUid);
+                    boolean isGms = false;
+                    if (callingPackages != null) {
+                        for (String pkg : callingPackages) {
+                            if ("com.google.android.gms".equals(pkg)) {
+                                isGms = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (isGms) {
+                        PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
+                        if (pifService.isSpoofSignatureEnabled()
+                                && isPlatformSignedPackage(p)) {
+                            android.content.pm.Signature pifSignature =
+                                    new android.content.pm.Signature(pifService.getRomSignatureBytes());
+                            packageInfo.signatures = new android.content.pm.Signature[]{pifSignature};
+                            packageInfo.signingInfo = new android.content.pm.SigningInfo(
+                                    new android.content.pm.SigningDetails(
+                                            packageInfo.signatures,
+                                            android.content.pm.SigningDetails.SignatureSchemeVersion.SIGNING_BLOCK_V3,
+                                            android.content.pm.SigningDetails.toSigningKeys(packageInfo.signatures),
+                                            null
+                                    )
+                            );
+                            Slog.d(TAG, "PIF: Spoofed ROM signature for '"
+                                    + p.getPackageName() + "' package to GMS");
+                        }
+                    }
+                } catch (Exception e) {
+                    Slog.e(TAG, "PIF: Failed to spoof ROM signature", e);
+                }
             }
 
             return packageInfo;
@@ -5963,8 +6038,10 @@ public class ComputerEngine implements Computer {
     @Override
     public String[] getSharedUserPackagesForPackage(@NonNull String packageName,
             @UserIdInt int userId) {
+        final int callingUid = Binder.getCallingUid();
         final PackageStateInternal packageSetting = mSettings.getPackage(packageName);
-        if (packageSetting == null || mSettings.getSharedUserFromPackageName(packageName) == null) {
+        if (packageSetting == null || mSettings.getSharedUserFromPackageName(packageName) == null
+                || shouldFilterApplicationIncludingUninstalled(packageSetting, callingUid, userId)) {
             return EmptyArray.STRING;
         }
 
@@ -5975,7 +6052,8 @@ public class ComputerEngine implements Computer {
         int i = 0;
         for (int index = 0; index < numPackages; index++) {
             final PackageStateInternal ps = packages.valueAt(index);
-            if (ps.getUserStateOrDefault(userId).isInstalled()) {
+            if (ps.getUserStateOrDefault(userId).isInstalled()
+                    && !shouldFilterApplication(ps, callingUid, userId)) {
                 res[i++] = ps.getPackageName();
             }
         }

@@ -129,6 +129,7 @@ import com.android.server.alarm.AlarmManagerService;
 import com.android.server.allowlist.AllowlistService;
 import com.android.server.am.ActivityManagerService;
 import com.android.server.ambientcontext.AmbientContextManagerService;
+import com.android.server.appbackup.AppDataBackupService;
 import com.android.server.app.GameManagerService;
 import com.android.server.appbinding.AppBindingService;
 import com.android.server.appfunctions.AppFunctionManagerService;
@@ -212,6 +213,8 @@ import com.android.server.musicrecognition.MusicRecognitionManagerService;
 import com.android.server.net.NetworkManagementService;
 import com.android.server.net.NetworkPolicyManagerService;
 import com.android.server.net.watchlist.NetworkWatchlistService;
+import com.android.server.appwatch.AppWatchService;
+import com.android.server.tracker.TrackerShieldService;
 import com.android.server.notification.NotificationManagerService;
 import com.android.server.obscura.ObscuraService;
 import com.android.server.oemlock.OemLockService;
@@ -285,6 +288,7 @@ import com.android.server.smartspace.SmartspaceManagerService;
 import com.android.server.soundtrigger.SoundTriggerService;
 import com.android.server.soundtrigger_middleware.SoundTriggerMiddlewareService;
 import com.android.server.speech.SpeechRecognitionManagerService;
+import com.android.server.spoof.AxSpoofManagerService;
 import com.android.server.stats.binder.BinderStatsConsumerService;
 import com.android.server.stats.bootstrap.StatsBootstrapAtomService;
 import com.android.server.stats.pull.StatsPullAtomService;
@@ -1439,6 +1443,10 @@ public final class SystemServer implements Dumpable {
         // Manages Overlay packages
         t.traceBegin("StartOverlayManagerService");
         mSystemServiceManager.startService(new OverlayManagerService(mSystemContext));
+        t.traceEnd();
+
+        t.traceBegin("StartAxSpoofManagerService");
+        mSystemServiceManager.startService(AxSpoofManagerService.class);
         t.traceEnd();
 
         // Manages Resources packages
@@ -2870,6 +2878,10 @@ public final class SystemServer implements Dumpable {
             mSystemServiceManager.startService(FreeformService.class);
             t.traceEnd();
 
+            t.traceBegin("AppDataBackupService");
+            mSystemServiceManager.startService(AppDataBackupService.class);
+            t.traceEnd();
+
             if (!isWatch) {
                 t.traceBegin("StartPruneInstantAppsJobService");
                 try {
@@ -2916,6 +2928,14 @@ public final class SystemServer implements Dumpable {
                 t.traceEnd();
             }
         }
+
+        t.traceBegin("TrackerShieldService");
+        mSystemServiceManager.startService(TrackerShieldService.class);
+        t.traceEnd();
+
+        t.traceBegin("AppWatchService");
+        mSystemServiceManager.startService(AppWatchService.class);
+        t.traceEnd();
 
         t.traceBegin("StartMediaProjectionManager");
         mSystemServiceManager.startService(MediaProjectionManagerService.class);

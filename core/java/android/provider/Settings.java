@@ -11917,6 +11917,60 @@ public final class Settings {
         public static final String LOCK_SCREEN_SHOW_NOTIFICATIONS =
                 "lock_screen_show_notifications";
 
+        /** @hide */
+        @Readable
+        public static final String TRACKER_SHIELD_ENABLED = "tracker_shield_enabled";
+
+        /** @hide */
+        @Readable
+        public static final String TRACKER_SHIELD_DEFAULT_PROFILE = "tracker_shield_default_profile";
+
+        /** @hide */
+        @Readable
+        public static final String TRACKER_SHIELD_OBSERVE_ONLY = "tracker_shield_observe_only";
+
+        /** @hide */
+        @Readable
+        public static final String TRACKER_SHIELD_RETENTION_DAYS = "tracker_shield_retention_days";
+
+        /** @hide */
+        @Readable
+        public static final String TRACKER_SHIELD_RECORD_ALL_DOMAINS =
+                "tracker_shield_record_all_domains";
+
+        /** @hide */
+        @Readable
+        public static final String TRACKER_SHIELD_EFFECTIVE_GENERATION =
+                "tracker_shield_effective_generation";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_APPSTATE_CONFIG = "spoof_appstate_config";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_PIF_CONFIG = "spoof_pif_config";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_PIF_PHOTOS = "spoof_pif_photos";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_GAMEPROPS_CONFIG = "spoof_gameprops_config";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_TRICKYSTORE_TARGET = "spoof_trickystore_target";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_TRICKYSTORE_KEYBOX = "spoof_trickystore_keybox";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_TRICKYSTORE_PATCH = "spoof_trickystore_patch";
+
         /**
          * Indicates whether the lock screen should display silent notifications.
          * <p>

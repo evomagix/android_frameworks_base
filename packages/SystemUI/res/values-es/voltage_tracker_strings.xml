@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 VoltageOS
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Tracker shield quick settings tile -->
+    <string name="quick_settings_tracker_shield_label">Escudo de rastreadores</string>
+    <string name="quick_settings_tracker_shield_blocking">Bloqueando rastreadores</string>
+    <string name="quick_settings_tracker_shield_observing">Solo observación</string>
+    <string name="quick_settings_tracker_shield_not_applied">Aún sin aplicar</string>
+</resources>
