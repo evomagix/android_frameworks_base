@@ -1250,6 +1250,9 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         mPublicLayout.setIsChildInGroup(isChildInGroup);
 
         updateBackgroundForGroupState();
+        if (notificationRowTransparency()) {
+            updateBackgroundTint();
+        }
         updateClickAndFocus();
         if (mNotificationParent != null) {
             setOverrideTintColor(NO_COLOR, 0.0f);
@@ -4822,11 +4825,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean usesTransparentBackground() {
-        // Row background should be opaque when it's displayed as a heads-up notification or
-        // displayed on keyguard.
-        // Also, for an unpinned HUN on the unlocked shade, the row bg should be transparent.
         return super.usesTransparentBackground()
-                && !mustStayOnScreen()
+                && !isPinned()
                 && !(isChildInGroup() && !mNotificationParent.usesTransparentBackground())
                 && !mHeadsupDisappearRunning;
     }

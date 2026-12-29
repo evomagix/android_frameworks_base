@@ -20,6 +20,8 @@ import static com.android.systemui.doze.DozeMachine.State.DOZE;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD_DOCKED;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD_MINMODE;
+import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD_PAUSED;
+import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD_PAUSING;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_PULSE_DONE;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_PULSING;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_REQUEST_PULSE;
@@ -33,16 +35,22 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.app.ActivityManager;
+import android.app.AlarmManager;
 import android.hardware.display.AmbientDisplayConfiguration;
+import android.os.Handler;
+import android.os.Looper;
 import android.platform.test.annotations.EnableFlags;
 import android.view.Display;
 
@@ -50,6 +58,7 @@ import androidx.test.annotation.UiThreadTest;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SmallTest;
 
+import com.android.internal.display.AodTimeoutSettings;
 import com.android.systemui.Flags;
 import com.android.systemui.SysuiTestCase;
 import com.android.systemui.dock.DockManager;
@@ -57,11 +66,14 @@ import com.android.systemui.keyguard.WakefulnessLifecycle;
 import com.android.systemui.minmode.MinModeManager;
 import com.android.systemui.settings.UserTracker;
 import com.android.systemui.statusbar.phone.DozeParameters;
+import com.android.systemui.util.settings.SecureSettings;
+import com.android.systemui.util.time.FakeSystemClock;
 import com.android.systemui.util.wakelock.WakeLockFake;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -71,6 +83,8 @@ import java.util.Optional;
 @RunWith(AndroidJUnit4.class)
 @UiThreadTest
 public class DozeMachineTest extends SysuiTestCase {
+
+    private static final int AOD_TIMEOUT_MILLIS = 10_000;
 
     DozeMachine mMachine;
 
@@ -90,7 +104,12 @@ public class DozeMachineTest extends SysuiTestCase {
     private UserTracker mUserTracker;
     @Mock
     private MinModeManager mMinModeManager;
+    @Mock
+    private AlarmManager mAlarmManager;
+    @Mock
+    private SecureSettings mSecureSettings;
 
+    private final FakeSystemClock mClock = new FakeSystemClock();
     private DozeServiceFake mServiceFake;
     private WakeLockFake mWakeLockFake;
     private AmbientDisplayConfiguration mAmbientDisplayConfigMock;
@@ -105,7 +124,13 @@ public class DozeMachineTest extends SysuiTestCase {
         when(mDockManager.isHidden()).thenReturn(false);
         when(mUserTracker.getUserId()).thenReturn(ActivityManager.getCurrentUser());
 
-        mMachine = new DozeMachine(mServiceFake,
+        mMachine = createMachine();
+    }
+
+    private DozeMachine createMachine() {
+        DozeAodTimeout aodTimeout = new DozeAodTimeout(new Handler(Looper.getMainLooper()),
+                mAlarmManager, mSecureSettings, mUserTracker, mClock);
+        return new DozeMachine(mServiceFake,
                 mAmbientDisplayConfigMock,
                 mWakeLockFake,
                 mWakefulnessLifecycle,
@@ -113,8 +138,9 @@ public class DozeMachineTest extends SysuiTestCase {
                 mDockManager,
                 Optional.of(mMinModeManager),
                 mHost,
-                new DozeMachine.Part[]{mPartMock, mAnotherPartMock},
-                mUserTracker);
+                new DozeMachine.Part[]{mPartMock, mAnotherPartMock, aodTimeout},
+                mUserTracker,
+                aodTimeout);
     }
 
     @Test
@@ -142,6 +168,119 @@ public class DozeMachineTest extends SysuiTestCase {
 
         verify(mPartMock).transitionTo(INITIALIZED, DOZE_AOD);
         assertEquals(DOZE_AOD, mMachine.getState());
+    }
+
+    @Test
+    public void aodTimeout_neverLeavesAodOn() {
+        when(mAmbientDisplayConfigMock.alwaysOnEnabled(anyInt())).thenReturn(true);
+
+        mMachine.requestState(INITIALIZED);
+
+        assertEquals(DOZE_AOD, mMachine.getState());
+        verify(mAlarmManager, never()).setExact(anyInt(), anyLong(), anyString(), any(), any());
+    }
+
+    @Test
+    public void aodTimeout_allowsNotificationPulseButDoesNotRestoreAod() {
+        startTimedAod();
+        expireAod();
+
+        assertEquals(DOZE, mMachine.getState());
+        mMachine.requestPulse(DozeLog.PULSE_REASON_NOTIFICATION);
+        assertEquals(DOZE_REQUEST_PULSE, mMachine.getState());
+        mMachine.requestState(DOZE_PULSING);
+        mMachine.requestState(DOZE_PULSE_DONE);
+
+        assertEquals(DOZE, mMachine.getState());
+        mMachine.requestState(DOZE_AOD);
+        assertEquals(DOZE, mMachine.getState());
+    }
+
+    @Test
+    public void aodTimeout_doesNotInterruptPulseInProgress() {
+        startTimedAod();
+        mMachine.requestPulse(DozeLog.PULSE_REASON_NOTIFICATION);
+        mMachine.requestState(DOZE_PULSING);
+
+        expireAod();
+
+        assertEquals(DOZE_PULSING, mMachine.getState());
+        mMachine.requestState(DOZE_PULSE_DONE);
+        assertEquals(DOZE, mMachine.getState());
+    }
+
+    @Test
+    public void aodTimeout_blocksAodAfterDeadlineEvenBeforeAlarmCallback() {
+        startTimedAod();
+        mMachine.requestPulse(DozeLog.PULSE_REASON_NOTIFICATION);
+        mMachine.requestState(DOZE_PULSING);
+        mClock.advanceTime(AOD_TIMEOUT_MILLIS);
+
+        mMachine.requestState(DOZE_PULSE_DONE);
+
+        assertEquals(DOZE, mMachine.getState());
+    }
+
+    @Test
+    public void aodTimeout_pocketPauseDoesNotStartAnotherTimer() {
+        startTimedAod();
+        mMachine.requestState(DOZE_AOD_PAUSING);
+        mMachine.requestState(DOZE_AOD_PAUSED);
+        mMachine.requestState(DOZE_AOD);
+
+        expireAod();
+
+        assertEquals(DOZE, mMachine.getState());
+    }
+
+    @Test
+    public void aodTimeout_doesNotTurnOffDockedAod() {
+        startTimedAod();
+        mMachine.requestState(DOZE_AOD_DOCKED);
+
+        expireAod();
+
+        assertEquals(DOZE_AOD_DOCKED, mMachine.getState());
+    }
+
+    @Test
+    public void aodTimeout_finishCancelsAlarmAndNextSessionGetsItsOwnTimer() {
+        startTimedAod();
+        AlarmManager.OnAlarmListener firstAlarm = getAodTimeoutAlarm(1);
+        mClock.advanceTime(AOD_TIMEOUT_MILLIS / 2);
+
+        mMachine.requestState(FINISH);
+
+        verify(mAlarmManager).cancel(firstAlarm);
+        mMachine = createMachine();
+        mMachine.requestState(INITIALIZED);
+        mClock.advanceTime(AOD_TIMEOUT_MILLIS / 2);
+        firstAlarm.onAlarm();
+        assertEquals(DOZE_AOD, mMachine.getState());
+
+        mClock.advanceTime(AOD_TIMEOUT_MILLIS / 2);
+        getAodTimeoutAlarm(2).onAlarm();
+        assertEquals(DOZE, mMachine.getState());
+    }
+
+    private void startTimedAod() {
+        when(mAmbientDisplayConfigMock.alwaysOnEnabled(anyInt())).thenReturn(true);
+        when(mSecureSettings.getIntForUser(AodTimeoutSettings.KEY, 0, mUserTracker.getUserId()))
+                .thenReturn(AOD_TIMEOUT_MILLIS);
+        mMachine.requestState(INITIALIZED);
+    }
+
+    private void expireAod() {
+        mClock.advanceTime(0, AOD_TIMEOUT_MILLIS);
+        getAodTimeoutAlarm(1).onAlarm();
+    }
+
+    private AlarmManager.OnAlarmListener getAodTimeoutAlarm(int count) {
+        ArgumentCaptor<AlarmManager.OnAlarmListener> alarm =
+                ArgumentCaptor.forClass(AlarmManager.OnAlarmListener.class);
+        verify(mAlarmManager, times(count)).setExact(eq(AlarmManager.ELAPSED_REALTIME_WAKEUP),
+                anyLong(), eq("DozeAodTimeout"), alarm.capture(), any());
+        return alarm.getValue();
     }
 
     @Test

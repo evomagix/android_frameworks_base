@@ -58,4 +58,13 @@
     <string name="qs_reboot_bootloader">Bootloader</string>
     <string name="qs_reboot_systemui">SystemUI</string>
     <string name="qs_reboot_hold_hint">Mantén para aplicar</string>
+
+    <!-- Clover Volume QS Tile -->
+    <string name="quick_settings_volume_label">Control de volumen</string>
+    <string name="qs_volume_dialog_title">Control de volumen</string>
+    <string name="qs_volume_dialog_mute">Silencio</string>
+
+    <!-- PenguinOS Light sweep live wallpaper -->
+    <string name="light_sweep_wallpaper_label">Barrido de luz</string>
+    <string name="light_sweep_wallpaper_description">Dorado al bloquear, azul al desbloquear, verde al cargar</string>
 </resources>

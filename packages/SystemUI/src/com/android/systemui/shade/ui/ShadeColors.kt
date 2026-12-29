@@ -17,6 +17,8 @@
 package com.android.systemui.shade.ui
 
 import android.content.Context
+import android.graphics.Color
+import android.os.SystemProperties
 import com.android.internal.graphics.ColorUtils
 import com.android.systemui.res.R
 
@@ -53,6 +55,19 @@ object ShadeColors {
             notificationScrimFallback(context)
         }
     }
+
+    @JvmStatic
+    fun shadeGlassTint(context: Context): Int? {
+        val override = SystemProperties.get(GLASS_TINT_PROPERTY, "")
+        val color =
+            override
+                .takeIf { it.isNotEmpty() }
+                ?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+                ?: context.getColor(R.color.shade_glass_tint)
+        return if (Color.alpha(color) == 0) null else color
+    }
+
+    private const val GLASS_TINT_PROPERTY = "debug.systemui.shade_glass_tint"
 
     @JvmStatic
     fun shadePanelScrimBehind(context: Context): Int {

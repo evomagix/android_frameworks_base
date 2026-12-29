@@ -5520,6 +5520,41 @@ public final class Settings {
                 "display_color_mode_vendor_hint";
 
         /**
+         * Whether scroll edges bounce with a spring instead of stretching, in every app.
+         * @hide
+         */
+        @Readable
+        public static final String SETTINGS_SPRING_SCROLL = "settings_spring_scroll";
+
+        /**
+         * Spring stiffness of the scroll edge bounce (50-1000).
+         * @hide
+         */
+        @Readable
+        public static final String SETTINGS_SCROLL_STIFFNESS = "settings_scroll_stiffness";
+
+        /**
+         * Damping ratio of the scroll edge bounce in percent (20-100).
+         * @hide
+         */
+        @Readable
+        public static final String SETTINGS_SCROLL_DAMPING = "settings_scroll_damping";
+
+        /**
+         * Maximum scroll edge bounce in percent of the scrolling view (5-30).
+         * @hide
+         */
+        @Readable
+        public static final String SETTINGS_SCROLL_STRETCH = "settings_scroll_stretch";
+
+        /**
+         * How much fling velocity becomes edge bounce, in percent (0-100).
+         * @hide
+         */
+        @Readable
+        public static final String SETTINGS_SCROLL_VELOCITY = "settings_scroll_velocity";
+
+        /**
          * The user selected min refresh rate in frames per second. If infinite, the user wants
          * the highest possible refresh rate.
          *
@@ -8216,6 +8251,20 @@ public final class Settings {
                 @CanBeCURRENT @UserIdInt int userId) {
             return putStringForUser(cr, name, Float.toString(value), userId);
         }
+
+        /**
+         * A comma-separated list of package names that should be allowed 
+         * to extend into the display cutout area.
+         * @hide
+         */
+        public static final String NOTCH_ENABLED_APPS = "notch_enabled_apps";
+
+        /**
+         * A comma-separated list of package names that should disable hardware overlays while
+         * they are in the foreground.
+         * @hide
+         */
+        public static final String DISABLE_HW_OVERLAYS_APPS = "disable_hw_overlays_apps";
 
         /**
          * Control whether to enable adaptive sleep mode.
@@ -18528,6 +18577,30 @@ public final class Settings {
                 "preferred_network_mode";
 
         /**
+         * Force LTE Carrier Aggregation setting per SIM slot.
+         * Use FORCE_LTE_CA_0 for SIM slot 0 (first SIM)
+         * Use FORCE_LTE_CA_1 for SIM slot 1 (second SIM)
+         * 
+         * Type: int (0 = disabled, 1 = enabled)
+         * @hide
+         */
+        public static final String FORCE_LTE_CA = "force_lte_ca";
+
+        /**
+         * Force LTE Carrier Aggregation for SIM slot 0
+         * Type: int (0 = disabled, 1 = enabled)
+         * @hide
+         */
+        public static final String FORCE_LTE_CA_0 = "force_lte_ca_0";
+
+        /**
+         * Force LTE Carrier Aggregation for SIM slot 1
+         * Type: int (0 = disabled, 1 = enabled)
+         * @hide
+         */
+        public static final String FORCE_LTE_CA_1 = "force_lte_ca_1";
+
+        /**
          * Name of an application package to be debugged.
          */
         @Readable
@@ -21277,6 +21350,12 @@ public final class Settings {
          * @hide
          */
         public static final String RESTRICTED_NETWORKING_MODE = "restricted_networking_mode";
+
+        /**
+         * Control whether to hide screen capture and recording status from apps.
+         * @hide
+         */
+        public static final String HIDE_SCREEN_CAPTURE_STATUS = "hide_screen_capture_status";
 
         /**
          * Setting indicating whether Low Power Standby is enabled, if supported.

@@ -66,6 +66,7 @@ import com.android.wm.shell.common.split.DividerSnapAlgorithm.SnapTarget;
 import com.android.wm.shell.protolog.ShellProtoLogGroup;
 import com.android.wm.shell.shared.animation.Interpolators;
 import com.android.wm.shell.shared.desktopmode.DesktopState;
+import com.android.wm.shell.windowdecor.PenguinFloatMenu;
 
 import com.google.android.msdl.data.model.MSDLToken;
 
@@ -87,6 +88,7 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
     private SplitWindowManager mSplitWindowManager;
     private SurfaceControlViewHost mViewHost;
     private DividerHandleView mHandle;
+    private PenguinFloatMenu mSwapMenu;
     private DividerRoundedCorner mCorners;
     /** A tooltip view that appears to educate users about split screen breakpoints. */
     private DividerTooltip mTooltip;
@@ -389,10 +391,6 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
         mDividerBar.setClipChildren(false);
         mDividerBar.setClipToPadding(false);
 
-        mResizeMenu = new DividerResizeMenu(getContext());
-        mDividerBar.addView(mResizeMenu, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
         mTouchElevation = getResources().getDimensionPixelSize(
                 R.dimen.docked_stack_divider_lift_elevation);
         mDoubleTapDetector = new GestureDetector(getContext(), new DoubleTapListener());
@@ -567,6 +565,45 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
         if (mResizeMenu != null) {
             mResizeMenu.hide();
         }
+        if (mSwapMenu != null) {
+            mSwapMenu.close();
+            mSwapMenu = null;
+        }
+    }
+
+    /** A tap on the handle offers to swap the two apps or save them, under the handle. */
+    private void showSwapMenu() {
+        if (mSwapMenu != null && mSwapMenu.isShowing()) {
+            hideButtons();
+            return;
+        }
+        // The divider lives in its own window: find the handle from the divider's screen
+        // bounds, with the handle centred in them.
+        final int[] loc = new int[2];
+        if (mSplitLayout != null) {
+            final Rect divider = mSplitLayout.getDividerBounds();
+            loc[0] = divider.centerX() - mHandle.getWidth() / 2;
+            loc[1] = divider.centerY() - mHandle.getHeight() / 2;
+        } else {
+            mHandle.getLocationOnScreen(loc);
+        }
+        final WindowInsets insets = getRootWindowInsets();
+        final Rect stable = new Rect(getContext().getSystemService(
+                android.view.WindowManager.class).getCurrentWindowMetrics().getBounds());
+        if (insets != null) {
+            final android.graphics.Insets bars =
+                    insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
+            stable.inset(bars.left, bars.top, bars.right, bars.bottom);
+        }
+        mSwapMenu = PenguinFloatMenu.forDivider(getContext(), () -> {
+            mSwapMenu = null;
+            if (mSplitLayout != null) mSplitLayout.onDoubleTappedDivider();
+        }, () -> {
+            mSwapMenu = null;
+            if (mSplitLayout != null) mSplitLayout.onSaveAppGroup();
+        });
+        mSwapMenu.showBelow(loc[0] + mHandle.getWidth() / 2,
+                loc[1] + mHandle.getHeight(), stable);
     }
 
     @Override
@@ -801,7 +838,7 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
         @Override
         public boolean onSingleTapConfirmed(@NonNull MotionEvent e) {
             if (!mMoving) {
-                toggleButtons();
+                showSwapMenu();
             }
             return true;
         }

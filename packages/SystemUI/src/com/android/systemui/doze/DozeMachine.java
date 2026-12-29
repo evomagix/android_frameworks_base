@@ -174,6 +174,7 @@ public class DozeMachine {
     private final Optional<MinModeManager> mMinModeManager;
     private final Part[] mParts;
     private final UserTracker mUserTracker;
+    private final DozeAodTimeout mAodTimeout;
     private final ArrayList<State> mQueuedRequests = new ArrayList<>();
     private State mState = State.UNINITIALIZED;
     private int mPulseReason;
@@ -184,7 +185,7 @@ public class DozeMachine {
             AmbientDisplayConfiguration ambientDisplayConfig,
             WakeLock wakeLock, WakefulnessLifecycle wakefulnessLifecycle,
             DozeLog dozeLog, DockManager dockManager, Optional<MinModeManager> minModeManager,
-            DozeHost dozeHost, Part[] parts, UserTracker userTracker) {
+            DozeHost dozeHost, Part[] parts, UserTracker userTracker, DozeAodTimeout aodTimeout) {
         mDozeService = service;
         mAmbientDisplayConfig = ambientDisplayConfig;
         mWakefulnessLifecycle = wakefulnessLifecycle;
@@ -195,6 +196,7 @@ public class DozeMachine {
         mDozeHost = dozeHost;
         mParts = parts;
         mUserTracker = userTracker;
+        mAodTimeout = aodTimeout;
         for (Part part : parts) {
             part.setDozeMachine(this);
         }
@@ -428,6 +430,10 @@ public class DozeMachine {
         if (mDozeHost.isPowerSaveActive() && requestedState.isAlwaysOn()) {
             Log.i(TAG, "Doze is suppressed by battery saver. Suppressing state: " + requestedState);
             mDozeLog.traceAlwaysOnSuppressed(requestedState, "batterySaver");
+            return State.DOZE;
+        }
+        if (requestedState == State.DOZE_AOD && mAodTimeout.isExpired()) {
+            mDozeLog.traceAlwaysOnSuppressed(requestedState, "aodTimeout");
             return State.DOZE;
         }
         if ((mState == State.DOZE_AOD_PAUSED || mState == State.DOZE_AOD_PAUSING

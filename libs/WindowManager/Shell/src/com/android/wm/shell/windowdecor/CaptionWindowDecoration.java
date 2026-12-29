@@ -45,6 +45,7 @@ import android.os.Handler;
 import android.util.Size;
 import android.view.Choreographer;
 import android.view.Display;
+import android.view.HapticFeedbackConstants;
 import android.view.InsetsState;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
@@ -53,11 +54,13 @@ import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowManagerGlobal;
+import android.widget.ImageView;
 import android.window.WindowContainerTransaction;
 
 import com.android.internal.policy.ScreenDecorationsUtils;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.wm.shell.R;
+import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
 import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.common.DisplayController;
 import com.android.wm.shell.common.DisplayLayout;
@@ -102,6 +105,17 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
     private final RelayoutResult<WindowDecorLinearLayout> mResult =
             new RelayoutResult<>();
 
+    private boolean mPenguinFloat;
+    private float mFloatAlpha = 1f;
+    private float mFloatShown = 1f;
+    private boolean mFloatFocused;
+    private RootTaskDisplayAreaOrganizer mRootTda;
+    private PenguinFloatHints mFloatHints;
+    private PenguinFloatPositioner mFloatPositioner;
+    // The small window parked in a corner: it takes every touch, a tap opens it.
+    private boolean mFloatMini;
+    private final Region mFloatTouchRegion = new Region();
+
     CaptionWindowDecoration(
             Context context,
             @NonNull Context userContext,
@@ -135,6 +149,114 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
 
     void setDragPositioningCallback(DragPositioningCallback dragPositioningCallback) {
         mDragPositioningCallback = dragPositioningCallback;
+    }
+
+    void setPenguinFloat(RootTaskDisplayAreaOrganizer rootTda) {
+        mPenguinFloat = true;
+        mRootTda = rootTda;
+        mFloatHints = new PenguinFloatHints(mContext, mHandler);
+    }
+
+    void setFloatPositioner(PenguinFloatPositioner positioner) {
+        mFloatPositioner = positioner;
+    }
+
+    boolean isFloatMini() {
+        return mFloatMini;
+    }
+
+    /** The swipe bar along the bottom of the window, in window coordinates. */
+    private Rect floatSwipeBar(int width, int height) {
+        final Resources res = mContext.getResources();
+        final int corner = getLargeResizeCornerSize(res);
+        final int barWidth = Math.min(
+                res.getDimensionPixelSize(R.dimen.penguin_float_swipe_width),
+                Math.max(0, width - 2 * corner));
+        final int barHeight = res.getDimensionPixelSize(R.dimen.penguin_float_swipe_height);
+        final int left = (width - barWidth) / 2;
+        return new Rect(left, height - barHeight, left + barWidth, height);
+    }
+
+    /** Stops a move in progress and returns where the window is drawn. */
+    Rect takeFloatSurface() {
+        if (mFloatPositioner != null) return mFloatPositioner.stopMotion();
+        return new Rect(mTaskInfo.configuration.windowConfiguration.getBounds());
+    }
+
+    /** Where the floating window is drawn now, which differs from its bounds while it moves. */
+    Rect getFloatVisualBounds() {
+        if (mFloatPositioner != null && mFloatPositioner.isActive()) {
+            return mFloatPositioner.getVisualBounds();
+        }
+        return new Rect(mTaskInfo.configuration.windowConfiguration.getBounds());
+    }
+
+    /**
+     * Places the floating window at (x, y) scaled by {@code scale}, keeping its visible corner
+     * radius and shadow and the corner hints in step with it.
+     */
+    void applyFloatTransform(SurfaceControl.Transaction t, float x, float y, float scale) {
+        final SurfaceControl leash = getLeash();
+        if (leash == null || !leash.isValid()) return;
+        t.setMatrix(leash, scale, 0, 0, scale).setPosition(leash, x, y);
+        if (mResult.mCornerRadius > 0) {
+            t.setCornerRadius(leash, mResult.mCornerRadius / scale);
+        }
+        if (mResult.mShadowRadius > 0) {
+            t.setShadowRadius(leash, mResult.mShadowRadius / scale);
+        }
+        if (mFloatHints != null) {
+            mFloatHints.follow(t, x, y, mResult.mWidth * scale, mResult.mHeight * scale,
+                    Math.max(mResult.mCornerRadius, 0));
+        }
+    }
+
+    /** Sets the alpha of the floating window and of its corner hints. */
+    void applyFloatAlpha(SurfaceControl.Transaction t, float alpha) {
+        final SurfaceControl leash = getLeash();
+        if (leash == null || !leash.isValid()) return;
+        t.setAlpha(leash, alpha);
+        if (mFloatHints != null) mFloatHints.setWindowAlpha(t, alpha);
+    }
+
+    void performFloatHaptic() {
+        if (mResult.mRootView != null) {
+            mResult.mRootView.performHapticFeedback(
+                    HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE);
+        }
+    }
+
+    void showFloatHints(boolean pressed) {
+        if (mFloatHints != null && !mFloatMini) mFloatHints.show(pressed);
+    }
+
+    void suppressFloatHints() {
+        if (mFloatHints == null) return;
+        final SurfaceControl.Transaction t = new SurfaceControl.Transaction();
+        mFloatHints.suppress(t);
+        t.apply();
+    }
+
+    float getFloatAlpha() {
+        return mFloatAlpha;
+    }
+
+    void setFloatAlpha(float alpha) {
+        mFloatAlpha = alpha;
+        applyFloatAlpha();
+    }
+
+    void setFloatShown(float shown) {
+        mFloatShown = shown;
+        applyFloatAlpha();
+    }
+
+    private void applyFloatAlpha() {
+        final SurfaceControl leash = getLeash();
+        if (leash == null || !leash.isValid()) return;
+        final SurfaceControl.Transaction t = new SurfaceControl.Transaction();
+        applyFloatAlpha(t, mFloatAlpha * mFloatShown);
+        t.apply();
     }
 
     @NonNull
@@ -294,8 +416,40 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
                 mDisplayController, hasGlobalFocus,
                 globalExclusionRegion, mDesktopConfig.shouldSetBackground(taskInfo),
                 inSyncWithTransition);
+        if (mPenguinFloat) {
+            mFloatFocused = hasGlobalFocus;
+            mRelayoutParams.mIsInsetSource = false;
+            mRelayoutParams.mBorderSettingsId = R.style.PenguinFloatBorder;
+            mRelayoutParams.mLayoutResId = R.layout.penguin_float_decor;
+            final Rect bounds = taskInfo.configuration.windowConfiguration.getBounds();
+            final DisplayLayout layout = mDisplayController.getDisplayLayout(taskInfo.displayId);
+            mFloatMini = layout != null && PenguinFloatLayout.isMini(bounds, layout);
+            // The caption spans the window: a bar on top, a swipe bar at the bottom, and all of
+            // it while the window is small. Touches elsewhere reach the app.
+            final int w = bounds.width();
+            final int h = bounds.height();
+            mFloatTouchRegion.setEmpty();
+            if (mFloatMini) {
+                mFloatTouchRegion.set(0, 0, w, h);
+            } else {
+                mFloatTouchRegion.set(0, 0, w, loadDimensionPixelSize(mContext.getResources(),
+                        R.dimen.penguin_float_caption_height));
+                mFloatTouchRegion.union(floatSwipeBar(w, h));
+            }
+            mRelayoutParams.mCaptionTopPadding = 0;
+            mRelayoutParams.mCaptionHeightCalculator = (ctx, display) -> h;
+            mRelayoutParams.mTouchRegionOverride = new Region(mFloatTouchRegion);
+            mRelayoutParams.mOccludingElementsCalculator = () -> List.of();
+            mRelayoutParams.mShadowRadiusId = R.dimen.penguin_float_shadow_radius;
+            mRelayoutParams.mCornerRadiusId = R.dimen.penguin_float_corner_radius;
+        }
 
         relayout(mRelayoutParams, startT, finishT, wct, oldRootView, getLeash(), mResult);
+        if (mPenguinFloat && getLeash() != null) {
+            startT.setAlpha(getLeash(), mFloatAlpha * mFloatShown);
+            finishT.setAlpha(getLeash(), mFloatAlpha * mFloatShown);
+            updateFloatHints(startT);
+        }
         // After this line, mTaskInfo is up-to-date and should be used instead of taskInfo
 
         mBgExecutor.execute(() -> mTaskOrganizer.applyTransaction(wct));
@@ -310,6 +464,23 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
         }
 
         bindData(mResult.mRootView, taskInfo);
+
+        if (mPenguinFloat) {
+            final int barVisibility = mFloatMini ? View.GONE : View.VISIBLE;
+            mResult.mRootView.findViewById(R.id.float_top_bar).setVisibility(barVisibility);
+            final View swipe = mResult.mRootView.findViewById(R.id.float_swipe_bar);
+            swipe.setVisibility(mFloatMini ? View.INVISIBLE : View.VISIBLE);
+            final Rect bar = floatSwipeBar(mResult.mWidth, mResult.mHeight);
+            if (swipe.getLayoutParams().width != bar.width()) {
+                swipe.getLayoutParams().width = bar.width();
+                swipe.requestLayout();
+            }
+            if (mFloatMini) {
+                // The small window isn't resized; a tap opens it first.
+                closeDragResizeListener();
+                return;
+            }
+        }
 
         if (!taskInfo.isFreeform()) {
             // Non-freeform tasks are not drag resizeable and thus the drag resize listener can be
@@ -347,7 +518,9 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
                         event.offsetLocation(left, top);
                         if (isDown) {
                             mInjectingGestureOfInterest = x >= 0 && y >= 0
-                                    && x < rootView.getWidth() && y < rootView.getHeight();
+                                    && x < rootView.getWidth() && y < rootView.getHeight()
+                                    && (!mPenguinFloat
+                                            || mFloatTouchRegion.contains((int) x, (int) y));
                         }
                         if (mInjectingGestureOfInterest) {
                             rootView.dispatchTouchEvent(event);
@@ -392,6 +565,13 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
     private void setupRootView() {
         final View caption = mResult.mRootView.findViewById(R.id.caption);
         caption.setOnTouchListener(mOnCaptionTouchListener);
+        if (mPenguinFloat) {
+            final View menu = caption.findViewById(R.id.float_menu_button);
+            menu.setOnClickListener(mOnCaptionButtonClickListener);
+            menu.setOnTouchListener(mOnCaptionTouchListener);
+            caption.findViewById(R.id.float_swipe_bar).setOnTouchListener(mOnCaptionTouchListener);
+            return;
+        }
         final View close = caption.findViewById(R.id.close_window);
         close.setOnClickListener(mOnCaptionButtonClickListener);
         final View back = caption.findViewById(R.id.back_button);
@@ -405,6 +585,7 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
     private void bindData(View rootView, RunningTaskInfo taskInfo) {
         // Set up the tint first so that the drawable can be stylized when loaded.
         setupCaptionColor(taskInfo);
+        if (mPenguinFloat) return;
 
         final boolean isFullscreen =
                 taskInfo.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
@@ -437,6 +618,17 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
                         : R.color.decor_button_dark_color;
         final ColorStateList buttonTintColor =
                 caption.getResources().getColorStateList(buttonTintColorRes, null /* theme */);
+
+        if (mPenguinFloat) {
+            final boolean dark = Color.alpha(captionColor) < 0x80
+                    || Color.valueOf(captionColor).luminance() < 0.5;
+            captionDrawable.setColor(Color.TRANSPARENT);
+            final ImageView menu = caption.findViewById(R.id.float_menu_button);
+            menu.setImageResource(mFloatFocused
+                    ? R.drawable.penguin_float_dots : R.drawable.penguin_float_dots_hollow);
+            menu.setImageTintList(ColorStateList.valueOf(dark ? Color.WHITE : 0xFF1C1C1E));
+            return;
+        }
 
         final View back = caption.findViewById(R.id.back_button);
         back.setBackgroundTintList(buttonTintColor);
@@ -486,14 +678,42 @@ public class CaptionWindowDecoration extends WindowDecoration<WindowDecorLinearL
         return mDragResizeListener != null && mDragResizeListener.shouldHandleEvent(e, offset);
     }
 
+    private void updateFloatHints(SurfaceControl.Transaction t) {
+        if (mFloatHints == null || mRootTda == null) return;
+        if (mResult.mRootView == null) {
+            mFloatHints.suppress(t);
+            return;
+        }
+        if (!mFloatHints.isCreated()) {
+            mFloatHints.create(mRootTda, mTaskInfo.displayId, t);
+        }
+        if (mFloatMini) {
+            mFloatHints.suppress(t);
+            return;
+        }
+        // While the window moves its surface is ahead of its bounds; the positioner places
+        // the hints then.
+        if (mFloatPositioner == null || !mFloatPositioner.isActive()) {
+            final Rect bounds = mTaskInfo.configuration.windowConfiguration.getBounds();
+            mFloatHints.follow(t, bounds.left, bounds.top, mResult.mWidth, mResult.mHeight,
+                    Math.max(mResult.mCornerRadius, 0));
+        }
+        mFloatHints.setWindowAlpha(t, mFloatAlpha * mFloatShown);
+    }
+
     @Override
     public void close() {
+        if (mFloatHints != null) mFloatHints.release();
         closeDragResizeListener();
         super.close();
     }
 
     @Override
     int getCaptionHeight(@WindowingMode int windowingMode) {
+        if (mPenguinFloat) {
+            return loadDimensionPixelSize(mContext.getResources(),
+                    R.dimen.penguin_float_caption_height);
+        }
         return getCaptionHeightCalculator().apply(mContext, mDisplay);
     }
 

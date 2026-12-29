@@ -185,7 +185,8 @@ public class ImageWallpaperTest extends SysuiTestCase {
     }
 
     private ImageWallpaper createImageWallpaper() {
-        return new ImageWallpaper(mFakeExecutor, mUserTracker, mWindowManagerProvider) {
+        return new ImageWallpaper(
+                mFakeExecutor, mUserTracker, mWindowManagerProvider, /* revealFactory= */ null) {
             @Override
             public Engine onCreateEngine() {
                 return new CanvasEngine() {

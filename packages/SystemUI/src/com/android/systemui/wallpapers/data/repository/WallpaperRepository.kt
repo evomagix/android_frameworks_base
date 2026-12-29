@@ -44,6 +44,7 @@ import com.android.systemui.user.data.repository.UserRepository
 import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
 import com.android.systemui.utils.coroutines.flow.mapLatestConflated
+import com.android.systemui.wallpapers.LightSweepWallpaper
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -130,12 +131,18 @@ constructor(
                     .observerFlow(UserHandle.USER_ALL, Settings.Secure.DOZE_ALWAYS_ON)
                     .onStart { emit(Unit) },
                 configurationInteractor.onAnyConfigurationChange,
-                ::Triple,
-            )
-            .map {
+                lockscreenWallpaperInfo,
+            ) { _, _, _, info ->
+                info
+            }
+            .map { info ->
                 val aodEnabled = secureSettings.getInt(Settings.Secure.DOZE_ALWAYS_ON, 0) == 1
+                val defaultWallpaper = if (LightSweepWallpaper.isShownBy(info)) 1 else 0
                 val wallpaperEnabled =
-                    secureSettings.getInt(Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED, 0) == 1
+                    secureSettings.getInt(
+                        Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED,
+                        defaultWallpaper,
+                    ) == 1
                 aodEnabled && wallpaperEnabled && configEnabled()
             }
             .flowOn(bgDispatcher)

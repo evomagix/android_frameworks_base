@@ -40,5 +40,6 @@ val Kosmos.keyguardDismissActionInteractor by
             keyguardLogger = KeyguardLogger(logcatLogBuffer("keyguard-logger-for-test")),
             primaryBouncerInteractor = primaryBouncerInteractor,
             sceneBackInteractor = sceneBackInteractor,
+            launcherUnlockInteractor = { inWindowLauncherUnlockAnimationInteractor },
         )
     }

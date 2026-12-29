@@ -108,6 +108,11 @@ constructor(
                             }
                         }
                     }
+                    // An instant unlock settles on Gone before the callbacks above are delivered, so
+                    // the report in notifyWhenKeyguardShowingChanged() can still read "locked".
+                    if (isDeviceEntered) {
+                        trustInteractor.reportKeyguardShowingChanged()
+                    }
                 }
         }
     }

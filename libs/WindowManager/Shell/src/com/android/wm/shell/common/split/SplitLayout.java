@@ -36,6 +36,7 @@ import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_9
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_3_10_45_45;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_3_45_45_10;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_END_AND_DISMISS;
+import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_NONE;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_START_AND_DISMISS;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT;
 import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_TOP_OR_LEFT;
@@ -937,6 +938,42 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
         mSplitLayoutHandler.onDoubleTappedDivider();
     }
 
+    /** The divider menu saves the two apps as an app group on the home screen. */
+    void onSaveAppGroup() {
+        mSplitLayoutHandler.onSaveAppGroup();
+    }
+
+    /**
+     * Gives the top or left app (or else the other one) the larger share of the screen, or
+     * evens the split out again.
+     */
+    public void setSideExpanded(boolean topOrLeft, boolean expand) {
+        if (isCurrentlySwapping()) {
+            return;
+        }
+        final SnapTarget middle = mDividerSnapAlgorithm.getMiddleTarget();
+        SnapTarget target = middle;
+        if (expand) {
+            final SnapTarget big = topOrLeft ? mDividerSnapAlgorithm.getLastSplitTarget()
+                    : mDividerSnapAlgorithm.getFirstSplitTarget();
+            final int span = mIsLeftRightSplit ? mRootBounds.width() : mRootBounds.height();
+            final int position = expandPosition(middle.position,
+                    big != null ? big.position : middle.position, span, topOrLeft);
+            target = big != null && position == big.position ? big
+                    : new SnapTarget(position, SNAP_TO_NONE);
+        }
+        snapToTarget(mDividerPosition, target);
+    }
+
+    /**
+     * The divider position that expands one side: the larger snap target, or a 2:1 split when
+     * there is only the middle one.
+     */
+    @VisibleForTesting
+    public static int expandPosition(int middle, int big, int span, boolean topOrLeft) {
+        return big != middle ? big : middle + (topOrLeft ? span / 6 : -span / 6);
+    }
+
     /**
      * Returns {@link SnapTarget} which matches passing position and velocity.
      * If hardDismiss is set to {@code true}, it will be harder to reach dismiss target.
@@ -1561,6 +1598,10 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
 
         /** Calls when user double tapped on the divider bar. */
         default void onDoubleTappedDivider() {
+        }
+
+        /** Calls when the divider menu saves the two apps as an app group. */
+        default void onSaveAppGroup() {
         }
 
         /**

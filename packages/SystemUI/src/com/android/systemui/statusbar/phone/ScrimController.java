@@ -1774,11 +1774,23 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     }
 
     private int getNotificationsScrimColor() {
-        return ShadeColors.notificationScrim(mContext, isBlurCurrentlySupported());
+        final int color = ShadeColors.notificationScrim(mContext, isBlurCurrentlySupported());
+        if (getShadeGlassTint() != null) {
+            return ColorUtils.setAlphaComponent(color, 0);
+        }
+        return color;
     }
 
     private int getShadePanelColor() {
-        return ShadeColors.shadePanel(mContext, isBlurCurrentlySupported(), true);
+        final Integer glassTint = getShadeGlassTint();
+        return glassTint != null
+                ? glassTint
+                : ShadeColors.shadePanel(mContext, isBlurCurrentlySupported(), true);
+    }
+
+    @Nullable
+    private Integer getShadeGlassTint() {
+        return isBlurCurrentlySupported() ? ShadeColors.shadeGlassTint(mContext) : null;
     }
 
     private void onThemeChanged() {

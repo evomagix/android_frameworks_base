@@ -170,23 +170,21 @@ constructor(
      */
     val dozeAmount: Flow<Float> =
         if (SceneContainerFlag.isEnabled) {
-            isAodAvailable.flatMapLatest { isAodAvailable ->
-                combine(
-                    keyguardTransitionInteractor.transitionValue(
-                        if (isAodAvailable) AOD else DOZING
-                    ),
-                    keyguardTransitionInteractor.isInTransition(
-                        edge = Edge.create(from = Scenes.Occluded, to = AOD)
-                    ),
-                    keyguardTransitionInteractor.isInTransition(
-                        edge = Edge.create(from = AOD, to = Scenes.Occluded)
-                    ),
-                ) { dozeAmt, isTransitioningToAod, isTransitioningFromAod ->
-                    if (isTransitioningToAod || isTransitioningFromAod) {
-                        return@combine 1f
-                    } else {
-                        return@combine dozeAmt
-                    }
+            // Both states count: the screen-off peek makes AOD available while the state is DOZING.
+            combine(
+                keyguardTransitionInteractor.transitionValue(AOD).onStart { emit(0f) },
+                keyguardTransitionInteractor.transitionValue(DOZING).onStart { emit(0f) },
+                keyguardTransitionInteractor.isInTransition(
+                    edge = Edge.create(from = Scenes.Occluded, to = AOD)
+                ),
+                keyguardTransitionInteractor.isInTransition(
+                    edge = Edge.create(from = AOD, to = Scenes.Occluded)
+                ),
+            ) { aodAmt, dozingAmt, isTransitioningToAod, isTransitioningFromAod ->
+                if (isTransitioningToAod || isTransitioningFromAod) {
+                    1f
+                } else {
+                    (aodAmt + dozingAmt).coerceAtMost(1f)
                 }
             }
         } else {

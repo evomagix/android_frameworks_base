@@ -16,6 +16,7 @@
 
 package com.android.systemui.keyguard.domain.interactor
 
+import com.android.compose.animation.scene.ObservableTransitionState
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
@@ -23,6 +24,8 @@ import com.android.systemui.keyguard.data.repository.InWindowLauncherUnlockAnima
 import com.android.systemui.keyguard.data.repository.KeyguardSurfaceBehindRepository
 import com.android.systemui.keyguard.shared.model.Edge
 import com.android.systemui.keyguard.shared.model.KeyguardState.GONE
+import com.android.systemui.scene.domain.interactor.SceneInteractor
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shared.system.ActivityManagerWrapper
 import com.android.systemui.shared.system.smartspace.SmartspaceState
@@ -48,6 +51,7 @@ constructor(
     surfaceBehindRepository: dagger.Lazy<KeyguardSurfaceBehindRepository>,
     private val activityManager: ActivityManagerWrapper,
     wakeDirectlyToGoneInteractor: KeyguardWakeDirectlyToGoneInteractor,
+    sceneInteractor: SceneInteractor,
 ) {
     val startedUnlockAnimation = repository.startedUnlockAnimation.asStateFlow()
 
@@ -56,11 +60,22 @@ constructor(
      * play the in-window unlock animation.
      */
     val transitioningToGoneWithInWindowAnimation: StateFlow<Boolean> =
-        transitionInteractor
-            .isInTransition(
-                edge = Edge.create(to = Scenes.Gone),
-                edgeWithoutSceneContainer = Edge.create(to = GONE),
-            )
+        (if (SceneContainerFlag.isEnabled) {
+                // A shade closing over the launcher also ends in Gone, but unlocks nothing.
+                sceneInteractor.transitionStateFlow
+                    .map {
+                        it.isTransitioning(to = Scenes.Gone) &&
+                            it !is ObservableTransitionState.Transition.ShowOrHideOverlay &&
+                            !it.isTransitioning(from = Scenes.Shade) &&
+                            !it.isTransitioning(from = Scenes.QuickSettings)
+                    }
+                    .distinctUntilChanged()
+            } else {
+                transitionInteractor.isInTransition(
+                    edge = Edge.create(to = Scenes.Gone),
+                    edgeWithoutSceneContainer = Edge.create(to = GONE),
+                )
+            })
             .map { transitioningToGone ->
                 transitioningToGone &&
                     // The going away transition doesn't run if we're waking directly to Gone
@@ -125,6 +140,15 @@ constructor(
      */
     fun isLauncherUnderneath(): Boolean {
         return repository.isLauncherUnderneath.value
+    }
+
+    /** An action waiting for the unlock takes the place of the launcher. */
+    fun setUnlocksIntoAction(pending: Boolean) {
+        if (pending) {
+            repository.setIsLauncherUnderneath(false)
+        } else {
+            updateIsLauncherUnderneath()
+        }
     }
 
     /**

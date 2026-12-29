@@ -63,6 +63,7 @@ constructor(
     sceneBackInteractor: SceneBackInteractor,
     private val keyguardLogger: KeyguardLogger,
     private val primaryBouncerInteractor: PrimaryBouncerInteractor,
+    private val launcherUnlockInteractor: Lazy<InWindowLauncherUnlockAnimationInteractor>,
 ) : ExclusiveActivatable() {
     private val dismissAction: Flow<DismissAction> = repository.dismissAction
 
@@ -140,7 +141,12 @@ constructor(
     fun setDismissAction(dismissAction: DismissAction) {
         if (SceneContainerFlag.isUnexpectedlyInLegacyMode()) return
         repository.dismissAction.value.onCancelAction.run()
-        repository.setDismissAction(dismissAction)
+        val replaced = repository.setDismissAction(dismissAction)
+        val pending = dismissAction != DismissAction.None
+        // The bouncer also clears the action after it ran, with nothing left to cancel.
+        if (pending || replaced != DismissAction.None) {
+            launcherUnlockInteractor.get().setUnlocksIntoAction(pending)
+        }
     }
 
     /** Launch any relevant coroutines that are required by this interactor. */

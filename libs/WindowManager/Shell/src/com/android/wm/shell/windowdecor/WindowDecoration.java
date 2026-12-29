@@ -359,9 +359,11 @@ public abstract class WindowDecoration<T extends View & TaskFocusStateConsumer>
                 params.mCaptionTopPadding,
                 outResult.mRootView.getPaddingRight(),
                 outResult.mRootView.getPaddingBottom());
-        final Region touchableRegion = CaptionRegionHelper.calculateLimitedTouchableRegion(
-                mDecorWindowContext, mTaskInfo, params.mDisplayExclusionRegion,
-                params.mOccludingElementsCalculator.get(), localCaptionBounds);
+        final Region touchableRegion = params.mTouchRegionOverride != null
+                ? params.mTouchRegionOverride
+                : CaptionRegionHelper.calculateLimitedTouchableRegion(
+                        mDecorWindowContext, mTaskInfo, params.mDisplayExclusionRegion,
+                        params.mOccludingElementsCalculator.get(), localCaptionBounds);
         updateViewHierarchy(params, outResult, startT, touchableRegion);
         Trace.endSection();
 
@@ -831,6 +833,8 @@ public abstract class WindowDecoration<T extends View & TaskFocusStateConsumer>
         int mCaptionWidthId;
         Supplier<List<OccludingElement>> mOccludingElementsCalculator = () -> new ArrayList<>();
         boolean mLimitTouchRegionToSystemAreas;
+        // Where the caption takes touches, in caption coordinates; null for all of it.
+        Region mTouchRegionOverride;
         int mInputFeatures;
         boolean mIsInsetSource = true;
         @InsetsSource.Flags int mInsetSourceFlags;
@@ -866,6 +870,7 @@ public abstract class WindowDecoration<T extends View & TaskFocusStateConsumer>
             mOccludingElementsCalculator = () -> new ArrayList<>();
             mCaptionWidthId = Resources.ID_NULL;
             mLimitTouchRegionToSystemAreas = false;
+            mTouchRegionOverride = null;
             mInputFeatures = 0;
             mIsInsetSource = true;
             mInsetSourceFlags = 0;

@@ -107,3 +107,37 @@ test_module_config {
     test_suites: ["device-tests"],
     include_filters: ["com.android.wm.shell.back"],
 }
+
+// Floating window rules alone, without the full suite's dependencies.
+android_test {
+    name: "WMShellPenguinFloatTests",
+    srcs: [
+        "src/com/android/wm/shell/windowdecor/PenguinFloatTest.kt",
+        "src/com/android/wm/shell/splitscreen/PenguinSplitTest.kt",
+    ],
+    manifest: "AndroidManifest-penguin.xml",
+    auto_gen_config: true,
+    static_libs: [
+        "WindowManager-Shell",
+        "androidx.test.ext.junit",
+        "androidx.test.rules",
+        "androidx.test.runner",
+        "junit",
+        "mockito-target-extended-minus-junit4",
+        "truth",
+    ],
+    libs: [
+        "android.test.base.stubs.system",
+        "android.test.runner.stubs.system",
+    ],
+    jni_libs: [
+        "libdexmakerjvmtiagent",
+        "libstaticjvmtiagent",
+    ],
+    kotlincflags: ["-Xjvm-default=all"],
+    optimize: {
+        enabled: false,
+    },
+    test_suites: ["device-tests"],
+    platform_apis: true,
+}

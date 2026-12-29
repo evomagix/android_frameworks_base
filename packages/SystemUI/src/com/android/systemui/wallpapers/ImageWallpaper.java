@@ -21,6 +21,7 @@ import static android.app.WallpaperManager.FLAG_SYSTEM;
 import static android.app.WallpaperManager.SetWallpaperFlags;
 
 import android.annotation.Nullable;
+import android.app.ActivityManager;
 import android.app.WallpaperColors;
 import android.app.WallpaperManager;
 import android.content.Context;
@@ -33,9 +34,11 @@ import android.hardware.display.DisplayManager;
 import android.hardware.display.DisplayManager.DisplayListener;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.Process;
 import android.os.Trace;
 import android.service.wallpaper.WallpaperService;
 import android.util.Log;
+import android.view.Display;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 
@@ -50,6 +53,7 @@ import com.android.systemui.utils.windowmanager.WindowManagerProvider;
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 import java.util.List;
+import java.util.function.Consumer;
 
 import javax.inject.Inject;
 
@@ -68,6 +72,7 @@ public class ImageWallpaper extends WallpaperService {
 
     private final UserTracker mUserTracker;
     private final WindowManagerProvider mWindowManagerProvider;
+    private final WallpaperReveal.Factory mRevealFactory;
 
     // used to handle WallpaperService messages (e.g. DO_ATTACH, MSG_UPDATE_SURFACE)
     // and to receive WallpaperService callbacks (e.g. onCreateEngine, onSurfaceRedrawNeeded)
@@ -82,11 +87,12 @@ public class ImageWallpaper extends WallpaperService {
 
     @Inject
     public ImageWallpaper(@LongRunning DelayableExecutor longExecutor, UserTracker userTracker,
-            WindowManagerProvider windowManagerProvider) {
+            WindowManagerProvider windowManagerProvider, WallpaperReveal.Factory revealFactory) {
         super();
         mLongExecutor = longExecutor;
         mUserTracker = userTracker;
         mWindowManagerProvider = windowManagerProvider;
+        mRevealFactory = revealFactory;
     }
 
     @Override
@@ -101,7 +107,7 @@ public class ImageWallpaper extends WallpaperService {
     @Override
     public void onCreate() {
         super.onCreate();
-        mWorker = new HandlerThread(TAG);
+        mWorker = new HandlerThread(TAG, Process.THREAD_PRIORITY_DISPLAY);
         mWorker.start();
     }
 
@@ -110,11 +116,14 @@ public class ImageWallpaper extends WallpaperService {
         return new CanvasEngine();
     }
 
-    class CanvasEngine extends WallpaperService.Engine implements DisplayListener {
+    class CanvasEngine extends WallpaperService.Engine
+            implements DisplayListener, WallpaperReveal.Host {
         private WallpaperManager mWallpaperManager;
         private final ImageWallpaperColorExtractor mColorExtractor;
         private SurfaceHolder mSurfaceHolder;
-        private boolean mDrawn = false;
+        private volatile boolean mDrawn = false;
+        @Nullable
+        private WallpaperReveal mReveal;
         @VisibleForTesting
         static final int MIN_SURFACE_WIDTH = 128;
         @VisibleForTesting
@@ -211,6 +220,12 @@ public class ImageWallpaper extends WallpaperService {
                         return kotlin.Unit.INSTANCE;
                     });
             mBlueOSWeather.attach();
+            if (mRevealFactory != null && mWorker != null && !isPreview()
+                    && !ActivityManager.isLowRamDeviceStatic()
+                    && getDisplayContext().getDisplayId() == Display.DEFAULT_DISPLAY) {
+                mReveal = mRevealFactory.create(this, mWorker.getLooper());
+                mReveal.start();
+            }
             Trace.endSection();
         }
 
@@ -264,6 +279,79 @@ public class ImageWallpaper extends WallpaperService {
         @Override
         public void onVisibilityChanged(boolean visible) {
             if (mBlueOSWeather != null) mBlueOSWeather.setVisible(visible);
+            if (mReveal != null) mReveal.onVisibilityChanged(visible);
+        }
+
+        @Override
+        public void onWallpaperFlagsChanged(@SetWallpaperFlags int which) {
+            super.onWallpaperFlagsChanged(which);
+            if (mReveal != null) mReveal.onFlagsChanged();
+        }
+
+        @Override
+        public Context getContext() {
+            return getDisplayContext();
+        }
+
+        @Override
+        public int getUserId() {
+            return mUserTracker.getUserId();
+        }
+
+        @Override
+        public int getWhich() {
+            return getWallpaperFlags();
+        }
+
+        @Override
+        public boolean isDrawn() {
+            return mDrawn;
+        }
+
+        @Override
+        public Rect getScreen() {
+            return mWindowManagerProvider.getWindowManager(getDisplayContext())
+                    .getCurrentWindowMetrics().getBounds();
+        }
+
+        @Override
+        public boolean draw(Consumer<Canvas> frame) {
+            synchronized (mSurfaceLock) {
+                if (mSurfaceHolder == null || !mSurfaceHolder.getSurface().isValid()) return false;
+                Surface surface = mSurfaceHolder.getSurface();
+                Canvas canvas;
+                try {
+                    canvas = mWideColorGamut
+                            ? surface.lockHardwareWideColorGamutCanvas()
+                            : surface.lockHardwareCanvas();
+                } catch (IllegalStateException | IllegalArgumentException e) {
+                    Log.w(TAG, "Unable to lock canvas", e);
+                    return false;
+                }
+                try {
+                    frame.accept(canvas);
+                } finally {
+                    surface.unlockCanvasAndPost(canvas);
+                }
+                return true;
+            }
+        }
+
+        @Override
+        public void wantOffsets() {
+            setOffsetNotificationsEnabled(true);
+        }
+
+        @Override
+        public void trim() {
+            synchronized (mSurfaceLock) {
+                if (mSurfaceHolder != null) mSurfaceHolder.getSurface().hwuiDestroy();
+            }
+        }
+
+        @Override
+        public Bitmap applyEffects(Bitmap bitmap, boolean isLockScreen) {
+            return bitmap;
         }
 
         @Override
@@ -274,6 +362,7 @@ public class ImageWallpaper extends WallpaperService {
         @Override
         public void onDestroy() {
             if (mBlueOSWeather != null) mBlueOSWeather.detach();
+            if (mReveal != null) mReveal.stop();
             Context context = getDisplayContext();
             if (context != null) {
                 DisplayManager displayManager = context.getSystemService(DisplayManager.class);
@@ -558,6 +647,7 @@ public class ImageWallpaper extends WallpaperService {
         public void onOffsetsChanged(float xOffset, float yOffset,
                 float xOffsetStep, float yOffsetStep,
                 int xPixelOffset, int yPixelOffset) {
+            if (mReveal != null) mReveal.onOffsetsChanged(xOffset);
             final int pages;
             if (xOffsetStep > 0 && xOffsetStep <= 1) {
                 pages = Math.round(1 / xOffsetStep) + 1;
@@ -594,6 +684,7 @@ public class ImageWallpaper extends WallpaperService {
                 // the new display dimensions will be used in the next color computation
                 if (displayId == getDisplayContext().getDisplayId()) {
                     getDisplaySizeAndUpdateColorExtractor();
+                    if (mReveal != null) mReveal.onDisplayChanged();
                 }
             } finally {
                 Trace.endSection();

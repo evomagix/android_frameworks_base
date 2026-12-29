@@ -30,6 +30,7 @@ import com.android.systemui.recordissue.IssueRecordingServiceLegacy;
 import com.android.systemui.screenrecord.RecordingService;
 import com.android.systemui.statusbar.phone.NotificationListenerWithPlugins;
 import com.android.systemui.wallpapers.ImageWallpaper;
+import com.android.systemui.wallpapers.LightSweepWallpaper;
 
 import dagger.Binds;
 import dagger.Module;
@@ -52,6 +53,12 @@ public abstract class DefaultServiceBinder {
     @IntoMap
     @ClassKey(ImageWallpaper.class)
     public abstract Service bindImageWallpaper(ImageWallpaper service);
+
+    /** */
+    @Binds
+    @IntoMap
+    @ClassKey(LightSweepWallpaper.class)
+    public abstract Service bindLightSweepWallpaper(LightSweepWallpaper service);
 
     /** */
     @Binds

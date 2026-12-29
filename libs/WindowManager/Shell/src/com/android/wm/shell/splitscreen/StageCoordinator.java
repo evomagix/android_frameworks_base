@@ -228,6 +228,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
     // The display ID that the split root task is currently on.
     private int mDisplayId;
     private SplitLayout mSplitLayout;
+    private PenguinSplitPanes mPenguinPanes;
     private final IActivityTaskManager mActivityTaskManager;
     private ValueAnimator mDividerFadeInAnimator;
     private boolean mDividerVisible;
@@ -514,6 +515,8 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         }
         mTransitions = transitions;
         mDisplayController = displayController;
+        mPenguinPanes = new PenguinSplitPanes(mContext, this, mTaskOrganizer, mDisplayController,
+                mainExecutor);
         mDisplayImeController = displayImeController;
         mDisplayInsetsController = displayInsetsController;
         mTransactionPool = transactionPool;
@@ -560,6 +563,8 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         mSideStage = sideStage;
         mTransitions = transitions;
         mDisplayController = displayController;
+        mPenguinPanes = new PenguinSplitPanes(mContext, this, mTaskOrganizer, mDisplayController,
+                mainExecutor);
         mDisplayImeController = displayImeController;
         mDisplayInsetsController = displayInsetsController;
         mTransactionPool = transactionPool;
@@ -2070,6 +2075,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
     void prepareExitSplitScreen(@StageType int stageToTop,
             @NonNull WindowContainerTransaction wct, @ExitReason int exitReason) {
         if (!isSplitActive()) return;
+        if (mPenguinPanes != null) mPenguinPanes.dismissMenu();
         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "prepareExitSplitScreen: stageToTop=%s reason=%s",
                 stageTypeToString(stageToTop), exitReasonToString(exitReason));
         if (enableFlexibleSplit()) {
@@ -2644,6 +2650,15 @@ public class StageCoordinator extends StageCoordinatorAbstract {
                     + taskInfo);
         }
         mSplitRootTaskInfo = taskInfo;
+        if (taskInfo.getWindowingMode() == WINDOWING_MODE_FREEFORM) {
+            // A freeform launch of a split app must not drag the split root along with it.
+            Log.w(TAG, "split root went freeform, restoring full screen");
+            final WindowContainerTransaction wct = new WindowContainerTransaction();
+            wct.setWindowingMode(taskInfo.token, WINDOWING_MODE_FULLSCREEN);
+            wct.setBounds(taskInfo.token, null);
+            wct.setAlwaysOnTop(taskInfo.token, false);
+            mTaskOrganizer.applyTransaction(wct);
+        }
         if (mSplitLayout != null
                 && mSplitLayout.updateConfiguration(taskInfo.configuration, taskInfo.displayId)
                 && isSplitActive()) {
@@ -2972,6 +2987,34 @@ public class StageCoordinator extends StageCoordinatorAbstract {
     }
 
     @Override
+    public void onSaveAppGroup() {
+        if (mPenguinPanes == null || mSplitLayout == null) return;
+        mPenguinPanes.saveAppGroup(getTopLeftStage(), getBottomRightStage(),
+                mSplitLayout.calculateCurrentSnapPosition());
+    }
+
+    /** Takes a split app out as a floating window over the other app, which goes full screen. */
+    void moveSplitTaskToFloat(int taskId, @NonNull Rect bounds) {
+        final RunningTaskInfo task = mTaskOrganizer.getRunningTaskInfo(taskId);
+        final int stage = getCurrentStageTypeOfTask(taskId);
+        if (!isSplitActive() || task == null || stage == STAGE_TYPE_UNDEFINED) return;
+        final int otherStage = stage == STAGE_TYPE_MAIN ? STAGE_TYPE_SIDE : STAGE_TYPE_MAIN;
+        final WindowContainerTransaction wct = new WindowContainerTransaction();
+        prepareExitSplitScreen(otherStage, wct, EXIT_REASON_DESKTOP_MODE);
+        wct.setWindowingMode(task.token, WINDOWING_MODE_FREEFORM);
+        wct.setBounds(task.token, bounds);
+        wct.setAlwaysOnTop(task.token, true);
+        wct.reorder(task.token, true);
+        mSplitTransitions.startDismissTransition(wct, this, otherStage, EXIT_REASON_DESKTOP_MODE);
+        setSideStagePosition(SPLIT_POSITION_BOTTOM_OR_RIGHT, null);
+    }
+
+    /** Gives the top or left app (or the other one) the larger share, or evens them out. */
+    void setSplitSideExpanded(boolean topOrLeft, boolean expand) {
+        if (mSplitLayout != null) mSplitLayout.setSideExpanded(topOrLeft, expand);
+    }
+
+    @Override
     public void onLayoutPositionChanging(SplitLayout layout) {
         final SurfaceControl.Transaction t = mTransactionPool.acquire();
         t.setFrameTimelineVsync(Choreographer.getInstance().getVsyncId());
@@ -3099,6 +3142,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         }
         boolean updated = layout.applyTaskChanges(wct, topLeftStage.mRootTaskInfo,
                 bottomRightStage.mRootTaskInfo);
+        if (mPenguinPanes != null) {
+            mPenguinPanes.applyInsets(wct, topLeftStage, layout.getTopLeftBounds());
+            mPenguinPanes.applyInsets(wct, bottomRightStage, layout.getBottomRightBounds());
+        }
         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "updateWindowBounds: topLeftStage=%s bottomRightStage=%s",
                 layout.getTopLeftBounds(), layout.getBottomRightBounds());
         return updated;
@@ -3122,6 +3169,11 @@ public class StageCoordinator extends StageCoordinatorAbstract {
         (layout != null ? layout : mSplitLayout).applySurfaceChanges(t, topLeftStage.mRootLeash,
                 bottomRightStage.mRootLeash, topLeftStage.mDimLayer, bottomRightStage.mDimLayer,
                 applyResizingOffset);
+        final SplitLayout panesLayout = layout != null ? layout : mSplitLayout;
+        if (mPenguinPanes != null && panesLayout != null) {
+            mPenguinPanes.position(t, topLeftStage, panesLayout.getTopLeftBounds());
+            mPenguinPanes.position(t, bottomRightStage, panesLayout.getBottomRightBounds());
+        }
         ProtoLog.d(WM_SHELL_SPLIT_SCREEN,
                 "updateSurfaceBounds: topLeftStage=%s bottomRightStage=%s",
                 layout.getTopLeftBounds(), layout.getBottomRightBounds());

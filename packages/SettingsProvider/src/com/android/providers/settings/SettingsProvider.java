@@ -2016,7 +2016,7 @@ public class SettingsProvider extends ContentProvider {
             boolean makeDefault, @CanBeCURRENT @UserIdInt int requestingUserId, int operation,
             boolean forceNotify, int mode, boolean overrideableByRestore) {
         // Make sure the caller can change the settings.
-        enforceHasAtLeastOnePermission(Manifest.permission.WRITE_SECURE_SETTINGS);
+        enforceSecureSettingWritePermission(name, value, operation, Binder.getCallingUid());
 
         // Resolve the userId on whose behalf the call is made.
         final int callingUserId = resolveCallingUserIdEnforcingPermissions(requestingUserId);
@@ -2698,6 +2698,19 @@ public class SettingsProvider extends ContentProvider {
             return (userInfo != null) ? userInfo.id : userId;
         } finally {
             Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    @VisibleForTesting
+    void enforceSecureSettingWritePermission(String name, String value, int operation, int callingUid) {
+        if (Process.isPrivateComputeCoreUid(callingUid)
+                && Settings.Secure.UI_TRANSLATION_ENABLED.equals(name)
+                && (operation == MUTATION_OPERATION_INSERT || operation == MUTATION_OPERATION_UPDATE)
+                && ("0".equals(value) || "1".equals(value))) {
+            enforceHasAtLeastOnePermission(Manifest.permission.WRITE_SECURE_SETTINGS,
+                    Manifest.permission.MANAGE_UI_TRANSLATION);
+        } else {
+            enforceHasAtLeastOnePermission(Manifest.permission.WRITE_SECURE_SETTINGS);
         }
     }
 

@@ -223,6 +223,17 @@ object LiquidGlass {
     @Suppress("UNUSED_PARAMETER")
     fun whiteShadeContent(context: Context): Boolean = false
 
+    fun whiteShadeContext(context: Context): Context {
+        val config = context.resources.configuration
+        val night = (config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        if (night || !whiteShadeContent(context)) return context
+        val dark = android.content.res.Configuration(config)
+        dark.uiMode = (dark.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return context.createConfigurationContext(dark)
+    }
+
     /**
      * Whether the shade cards take the ColorOS glass: Liquid Glass on the shade, with the ColorOS
      * Liquid Glass style or the ColorOS panel. Penguin keys this off its COS shade feature, the
