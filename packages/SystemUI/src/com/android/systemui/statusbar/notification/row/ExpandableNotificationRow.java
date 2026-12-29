@@ -1250,9 +1250,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         mPublicLayout.setIsChildInGroup(isChildInGroup);
 
         updateBackgroundForGroupState();
-        if (notificationRowTransparency()) {
-            updateBackgroundTint();
-        }
+        updateBackgroundTint();
         updateClickAndFocus();
         if (mNotificationParent != null) {
             setOverrideTintColor(NO_COLOR, 0.0f);
