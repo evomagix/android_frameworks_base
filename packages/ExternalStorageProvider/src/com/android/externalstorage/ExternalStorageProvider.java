@@ -752,8 +752,7 @@ public class ExternalStorageProvider extends FileSystemProvider {
             }
 
             final String canonicalPath = getPathFromDocId(documentId);
-            return !isRestrictedPathFast(
-                    normalizeAndFilterDefaultIgnorableCodepoints(canonicalPath));
+            return !isRestrictedPath(root.rootId, canonicalPath);
         } catch (Exception e) {
             Log.e(TAG, "Failed to determine isTrashSupported for file " + file, e);
             return false;
