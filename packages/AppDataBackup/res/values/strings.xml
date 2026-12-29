@@ -191,6 +191,15 @@
     <string name="export_message">Copy the backup of %1$s to your Download folder?</string>
     <string name="export_done">Saved to %1$s</string>
     <string name="export_failed">Export failed</string>
+    <string name="cloud_label">Cloud</string>
+    <string name="cloud_settings_btn">Cloud sync</string>
+    <string name="cloud_config_saved">Cloud account saved</string>
+    <string name="cloud_folder_linked">Cloud folder linked</string>
+    <string name="cloud_uploading_title">Uploading to cloud</string>
+    <string name="cloud_upload_done">Uploaded %1$d backup(s) to %2$s</string>
+    <string name="cloud_preparing_share">Preparing backup for cloud app…</string>
+    <string name="cloud_share_ready">Ready to upload</string>
+    <string name="cloud_choose_app">Upload backup to cloud</string>
     <plurals name="restore_action_count">
         <item quantity="one">Restore %d backup</item>
         <item quantity="other">Restore %d backups</item>

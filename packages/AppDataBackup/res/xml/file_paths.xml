@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 CustomOS
+     SPDX-License-Identifier: Apache-2.0
+-->
+<paths>
+    <external-path name="downloads" path="Download/" />
+    <external-path name="appdatabackup" path="AppDataBackup/" />
+    <cache-path name="cache" path="." />
+</paths>

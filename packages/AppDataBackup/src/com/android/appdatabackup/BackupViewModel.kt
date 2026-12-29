@@ -47,6 +47,7 @@ data class BackupUiState(
     val message: String? = null,
     val spaceWarning: SpaceWarning? = null,
     val results: OperationResults? = null,
+    val cloudConfig: CloudConfig = CloudConfig(),
 ) {
     val busy: Boolean get() = operation != null
     val selectedBytes: Long get() = apps.filter { it.packageName in selected }
@@ -93,6 +94,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     private var cancellationSent = false
 
     init {
+        mutableState.update { it.copy(cloudConfig = CloudBackupManager.loadConfig(application)) }
         loadApps()
         loadBackups()
     }
@@ -522,6 +524,148 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                 fail(id, e)
             }
         }
+    }
+
+    fun saveCloudConfig(config: CloudConfig) {
+        CloudBackupManager.saveConfig(getApplication(), config)
+        mutableState.update {
+            it.copy(
+                cloudConfig = CloudBackupManager.loadConfig(getApplication()),
+                message = text(R.string.cloud_config_saved),
+            )
+        }
+    }
+
+    fun setSafCloudFolder(uri: Uri) {
+        val app = getApplication<Application>()
+        runCatching {
+            app.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        val label = runCatching {
+            android.provider.DocumentsContract.getTreeDocumentId(uri)
+        }.getOrDefault(uri.lastPathSegment ?: uri.toString())
+        val updated = state.value.cloudConfig.copy(
+            safTreeUri = uri.toString(),
+            safTreeLabel = label,
+        )
+        CloudBackupManager.saveConfig(app, updated)
+        mutableState.update {
+            it.copy(
+                cloudConfig = updated,
+                message = text(R.string.cloud_folder_linked),
+            )
+        }
+    }
+
+    fun uploadToPCloud(records: List<BackupRecord>) {
+        if (state.value.busy || records.isEmpty()) return
+        val config = CloudBackupManager.loadConfig(getApplication())
+        val id = begin(R.string.cloud_uploading_title, R.string.progress_preparing)
+        viewModelScope.launch {
+            try {
+                val files = withContext(Dispatchers.IO) { exportRecordsForCloud(id, records) }
+                withContext(Dispatchers.IO) {
+                    CloudBackupManager.uploadToPCloud(getApplication(), config, files) { idx, total, name, frac ->
+                        updateOperation(id) {
+                            it.copy(detail = "pCloud · $name", completed = idx + 1, total = total, progress = frac)
+                        }
+                    }
+                }
+                mutableState.update { it.copy(cloudConfig = CloudBackupManager.loadConfig(getApplication())) }
+                finish(id, text(R.string.cloud_upload_done, files.size, "pCloud"))
+            } catch (e: Exception) {
+                fail(id, e)
+            }
+        }
+    }
+
+    fun uploadToWebDav(records: List<BackupRecord>) {
+        if (state.value.busy || records.isEmpty()) return
+        val config = CloudBackupManager.loadConfig(getApplication())
+        val id = begin(R.string.cloud_uploading_title, R.string.progress_preparing)
+        viewModelScope.launch {
+            try {
+                val files = withContext(Dispatchers.IO) { exportRecordsForCloud(id, records) }
+                withContext(Dispatchers.IO) {
+                    CloudBackupManager.uploadToWebDav(config, files) { idx, total, name, frac ->
+                        updateOperation(id) {
+                            it.copy(detail = "WebDAV · $name", completed = idx + 1, total = total, progress = frac)
+                        }
+                    }
+                }
+                finish(id, text(R.string.cloud_upload_done, files.size, "WebDAV"))
+            } catch (e: Exception) {
+                fail(id, e)
+            }
+        }
+    }
+
+    fun uploadToSafCloud(records: List<BackupRecord>, treeUri: Uri) {
+        if (state.value.busy || records.isEmpty()) return
+        val id = begin(R.string.cloud_uploading_title, R.string.progress_preparing)
+        viewModelScope.launch {
+            try {
+                val files = withContext(Dispatchers.IO) { exportRecordsForCloud(id, records) }
+                withContext(Dispatchers.IO) {
+                    CloudBackupManager.uploadToSafTree(getApplication(), treeUri, files) { idx, total, name, frac ->
+                        updateOperation(id) {
+                            it.copy(detail = name, completed = idx + 1, total = total, progress = frac)
+                        }
+                    }
+                }
+                finish(id, text(R.string.cloud_upload_done, files.size, text(R.string.cloud_label)))
+            } catch (e: Exception) {
+                fail(id, e)
+            }
+        }
+    }
+
+    fun prepareCloudShare(
+        records: List<BackupRecord>,
+        targetPackage: String?,
+        onReady: (android.content.Intent) -> Unit,
+    ) {
+        if (state.value.busy || records.isEmpty()) return
+        val id = begin(R.string.cloud_preparing_share, R.string.progress_preparing)
+        viewModelScope.launch {
+            try {
+                val intent = withContext(Dispatchers.IO) {
+                    val files = exportRecordsForCloud(id, records)
+                    CloudBackupManager.buildShareIntent(getApplication(), files, targetPackage)
+                }
+                finish(id, text(R.string.cloud_share_ready))
+                onReady(intent)
+            } catch (e: Exception) {
+                fail(id, e)
+            }
+        }
+    }
+
+    private fun exportRecordsForCloud(opId: Int, records: List<BackupRecord>): List<File> {
+        val total = records.size
+        val exported = mutableListOf<File>()
+        records.forEachIndexed { idx, rec ->
+            updateOperation(opId) {
+                it.copy(
+                    detail = rec.label,
+                    completed = idx,
+                    total = total,
+                    progress = idx.toFloat() / total.coerceAtLeast(1),
+                )
+            }
+            val relPath = manager.exportBackup(rec.id)
+                ?: throw java.io.IOException("Failed exporting ${rec.label}")
+            val file = CloudBackupManager.resolveExportedFile(relPath)
+            if (!file.exists() || file.length() <= 0L) {
+                throw java.io.IOException("Exported file not readable: ${file.name}")
+            }
+            exported.add(file)
+        }
+        return exported
     }
 
     fun hideBackup(record: BackupRecord) {

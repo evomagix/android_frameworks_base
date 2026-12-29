@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 CustomOS
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="cloud_label">Nube</string>
+    <string name="cloud_settings_btn">Nube y sincronización</string>
+    <string name="cloud_config_saved">Cuenta en la nube guardada</string>
+    <string name="cloud_folder_linked">Carpeta en la nube vinculada</string>
+    <string name="cloud_uploading_title">Subiendo a la nube</string>
+    <string name="cloud_upload_done">Subidas %1$d copias a %2$s</string>
+    <string name="cloud_preparing_share">Preparando copia para enviar a la nube…</string>
+    <string name="cloud_share_ready">Lista para subir</string>
+    <string name="cloud_choose_app">Subir copia a la nube</string>
+</resources>

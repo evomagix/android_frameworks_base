@@ -69,6 +69,10 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
     var showSwiftImport by rememberSaveable { mutableStateOf(false) }
     var swiftExportRecord by rememberSaveable { mutableStateOf<BackupRecord?>(null) }
     var showSwiftExport by rememberSaveable { mutableStateOf(false) }
+    var cloudTargets by remember { mutableStateOf<List<BackupRecord>?>(null) }
+    val cloudFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        if (it != null) viewModel.setSafCloudFolder(it)
+    }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) viewModel.importSwift(it)
     }
@@ -193,6 +197,17 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
                                     state.selectedBackups.size, state.selectedBackups.size),
                                     style = MaterialTheme.typography.titleMediumEmphasized)
                             }
+                            FilledTonalButton(
+                                onClick = {
+                                    cloudTargets = state.backups.filter { it.id in state.selectedBackups }
+                                },
+                                enabled = !state.loadingBackups && !state.backupsError,
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier.heightIn(min = 56.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                            ) {
+                                Icon(Icons.Rounded.CloudUpload, stringResource(R.string.cloud_label))
+                            }
                             FilledTonalButton(onClick = { showDeleteSelected = true },
                                 enabled = !state.loadingBackups && !state.backupsError,
                                 shapes = ButtonDefaults.shapes(),
@@ -254,11 +269,24 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
                         }
                         if (library) {
                             item(key = "swift_import") {
-                                OutlinedButton(onClick = { showSwiftImport = true }, enabled = !state.busy,
-                                    modifier = Modifier.padding(bottom = 12.dp)) {
-                                    Icon(Icons.Rounded.FolderOpen, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.swift_import))
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedButton(onClick = { showSwiftImport = true }, enabled = !state.busy) {
+                                        Icon(Icons.Rounded.FolderOpen, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.swift_import))
+                                    }
+                                    FilledTonalButton(
+                                        onClick = { cloudTargets = emptyList() },
+                                        enabled = !state.busy,
+                                    ) {
+                                        Icon(Icons.Rounded.CloudUpload, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.cloud_settings_btn))
+                                    }
                                 }
                             }
                         }
@@ -362,7 +390,8 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
                                         onDelete = { chooseAction(entry, BackupAction.Delete) },
                                         onToggle = { viewModel.toggleBackup(entry.id) },
                                         onExport = { exportRecord = entry },
-                                        onSwiftExport = { swiftExportRecord = entry; showSwiftExport = true })
+                                        onSwiftExport = { swiftExportRecord = entry; showSwiftExport = true },
+                                        onCloudUpload = { cloudTargets = listOf(entry) })
                                 }
                             }
                             else -> itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
@@ -471,6 +500,57 @@ fun BackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
     if (warning != null && !state.busy) {
         SpaceWarningDialog(warning.needed, warning.free, onDismiss = viewModel::dismissSpaceWarning,
             onConfirm = { viewModel.dismissSpaceWarning(); viewModel.backup(warning.options, force = true) })
+    }
+    val activeCloudTargets = cloudTargets
+    if (activeCloudTargets != null && !state.busy) {
+        CloudBackupSheet(
+            records = activeCloudTargets,
+            config = state.cloudConfig,
+            onDismiss = { cloudTargets = null },
+            onSaveConfig = viewModel::saveCloudConfig,
+            onPickSafFolder = { cloudFolderPicker.launch(null) },
+            onUploadPCloud = {
+                val list = activeCloudTargets
+                cloudTargets = null
+                viewModel.uploadToPCloud(list)
+            },
+            onUploadWebDav = {
+                val list = activeCloudTargets
+                cloudTargets = null
+                viewModel.uploadToWebDav(list)
+            },
+            onUploadSaf = { uri ->
+                val list = activeCloudTargets
+                cloudTargets = null
+                viewModel.uploadToSafCloud(list, uri)
+            },
+            onShareToApp = { targetPkg ->
+                val list = activeCloudTargets
+                cloudTargets = null
+                viewModel.prepareCloudShare(list, targetPkg) { shareIntent ->
+                    runCatching {
+                        val launchIntent = if (targetPkg == null) {
+                            android.content.Intent.createChooser(
+                                shareIntent,
+                                context.getString(R.string.cloud_choose_app),
+                            )
+                        } else {
+                            shareIntent
+                        }
+                        context.startActivity(launchIntent)
+                    }.onFailure {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent.createChooser(
+                                    shareIntent.apply { setPackage(null) },
+                                    context.getString(R.string.cloud_choose_app),
+                                )
+                            )
+                        }
+                    }
+                }
+            },
+        )
     }
     val results = state.results
     if (results != null) {
