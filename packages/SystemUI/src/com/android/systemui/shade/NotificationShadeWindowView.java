@@ -268,34 +268,25 @@ public class NotificationShadeWindowView extends WindowRootView {
                 @Override
                 public void onReceive(Context ctx, android.content.Intent intent) {
                     boolean forcePreview = intent != null && intent.getBooleanExtra("preview", false);
+                    boolean fromDozeSuppressed = intent != null
+                            && intent.getBooleanExtra("from_doze_suppressed", false);
                     boolean enabled = android.provider.Settings.Secure.getIntForUser(
                             ctx.getContentResolver(), "custom_edge_lighting", 1,
                             android.os.UserHandle.USER_CURRENT) == 1;
-                    if (enabled || forcePreview) {
-                        mEdgeStyle = android.provider.Settings.Secure.getIntForUser(
-                                ctx.getContentResolver(), "custom_edge_lighting_style", 0,
-                                android.os.UserHandle.USER_CURRENT);
-                        int widthDp = android.provider.Settings.Secure.getIntForUser(
-                                ctx.getContentResolver(), "custom_edge_lighting_width", 6,
-                                android.os.UserHandle.USER_CURRENT);
-                        float density = ctx.getResources().getDisplayMetrics().density;
-                        mEdgePaint.setStrokeWidth(Math.max(3, Math.min(10, widthDp)) * density);
-                        if (mEdgeStyle == 2) {
-                            mEdgeAccentColor = 0xFF00E5FF;
-                        } else if (mEdgeStyle == 3) {
-                            mEdgeAccentColor = 0xFFFFFFFF;
-                        } else {
-                            mEdgeAccentColor = resolveCustomAccentColor(ctx);
-                        }
-                        if (forcePreview || getVisibility() != View.VISIBLE
-                                || getWidth() <= 0 || getHeight() <= 0) {
-                            showEdgePreviewOverlay(ctx, mEdgeStyle, widthDp, mEdgeAccentColor);
-                        } else {
-                            mEdgePulseStartMs = android.os.SystemClock.uptimeMillis();
-                            setWillNotDraw(false);
-                            postInvalidateOnAnimation();
+                    if (!enabled && !forcePreview) return;
+
+                    int faceDownMode = android.provider.Settings.Secure.getIntForUser(
+                            ctx.getContentResolver(), "custom_edge_lighting_face_down", 0,
+                            android.os.UserHandle.USER_CURRENT);
+                    // 0 = Always (normal), 1 = Face-down only (OrionOS), 2 = Always + Face-down
+                    if (!forcePreview) {
+                        if (faceDownMode == 0 && fromDozeSuppressed) return;
+                        if (faceDownMode == 1 || (faceDownMode == 2 && fromDozeSuppressed)) {
+                            triggerEdgePulseIfFaceDown(ctx);
+                            return;
                         }
                     }
+                    triggerEdgeLightingNow(ctx, forcePreview);
                 }
             };
             getContext().registerReceiver(
@@ -1086,6 +1077,78 @@ public class NotificationShadeWindowView extends WindowRootView {
             return null;
         }
     };
+
+    private void triggerEdgeLightingNow(Context ctx, boolean forceOverlay) {
+        mEdgeStyle = android.provider.Settings.Secure.getIntForUser(
+                ctx.getContentResolver(), "custom_edge_lighting_style", 0,
+                android.os.UserHandle.USER_CURRENT);
+        int widthDp = android.provider.Settings.Secure.getIntForUser(
+                ctx.getContentResolver(), "custom_edge_lighting_width", 6,
+                android.os.UserHandle.USER_CURRENT);
+        float density = ctx.getResources().getDisplayMetrics().density;
+        mEdgePaint.setStrokeWidth(Math.max(3, Math.min(10, widthDp)) * density);
+        if (mEdgeStyle == 2) {
+            mEdgeAccentColor = 0xFF00E5FF;
+        } else if (mEdgeStyle == 3) {
+            mEdgeAccentColor = 0xFFFFFFFF;
+        } else {
+            mEdgeAccentColor = resolveCustomAccentColor(ctx);
+        }
+        if (forceOverlay || getVisibility() != View.VISIBLE
+                || getWidth() <= 0 || getHeight() <= 0) {
+            showEdgePreviewOverlay(ctx, mEdgeStyle, widthDp, mEdgeAccentColor);
+        } else {
+            mEdgePulseStartMs = android.os.SystemClock.uptimeMillis();
+            setWillNotDraw(false);
+            postInvalidateOnAnimation();
+        }
+    }
+
+    /**
+     * One-shot zero-idle-drain accelerometer check for OrionOS Face-Down Ambient Edge Lighting.
+     * Fires the luminous edge overlay when the device is resting face-down on a surface.
+     */
+    private void triggerEdgePulseIfFaceDown(Context ctx) {
+        android.hardware.SensorManager sm =
+                ctx.getSystemService(android.hardware.SensorManager.class);
+        if (sm == null) return;
+        android.hardware.Sensor accel =
+                sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+        if (accel == null) return;
+        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final boolean[] handled = new boolean[] { false };
+        final android.hardware.SensorEventListener listener = new android.hardware.SensorEventListener() {
+            @Override
+            public void onSensorChanged(android.hardware.SensorEvent event) {
+                if (handled[0] || event == null || event.values == null || event.values.length < 3) {
+                    return;
+                }
+                handled[0] = true;
+                try {
+                    sm.unregisterListener(this);
+                } catch (Throwable ignored) { }
+                float x = event.values[0];
+                float y = event.values[1];
+                float z = event.values[2];
+                if (z < -7.5f && Math.abs(x) < 3.5f && Math.abs(y) < 3.5f) {
+                    triggerEdgeLightingNow(ctx, true);
+                }
+            }
+
+            @Override
+            public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) { }
+        };
+        if (sm.registerListener(listener, accel, android.hardware.SensorManager.SENSOR_DELAY_FASTEST, handler)) {
+            handler.postDelayed(() -> {
+                if (!handled[0]) {
+                    handled[0] = true;
+                    try {
+                        sm.unregisterListener(listener);
+                    } catch (Throwable ignored) { }
+                }
+            }, 300L);
+        }
+    }
 
 }
 

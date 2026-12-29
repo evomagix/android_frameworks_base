@@ -252,6 +252,7 @@ public class DozeTriggers implements DozeMachine.Part {
         }
         if (!sWakeDisplaySensorState) {
             Log.d(TAG, "Wake display false. Pulse denied.");
+            maybeSendFaceDownEdgePulse();
             runIfNotNull(onPulseSuppressedListener);
             mDozeLog.tracePulseDropped("wakeDisplaySensor");
             return;
@@ -263,6 +264,7 @@ public class DozeTriggers implements DozeMachine.Part {
             return;
         }
         if (mDozeHost.isAlwaysOnSuppressed()) {
+            maybeSendFaceDownEdgePulse();
             runIfNotNull(onPulseSuppressedListener);
             mDozeLog.tracePulseDropped("dozeSuppressed");
             return;
@@ -275,6 +277,23 @@ public class DozeTriggers implements DozeMachine.Part {
             mContext.sendBroadcastAsUser(edgeIntent, android.os.UserHandle.SYSTEM);
         } catch (Exception ignored) { }
         mDozeLog.traceNotificationPulse();
+    }
+
+    private void maybeSendFaceDownEdgePulse() {
+        try {
+            android.content.ContentResolver cr = mContext.getContentResolver();
+            boolean edgeEnabled = android.provider.Settings.Secure.getIntForUser(
+                    cr, "custom_edge_lighting", 1, android.os.UserHandle.USER_CURRENT) == 1;
+            int faceDownMode = android.provider.Settings.Secure.getIntForUser(
+                    cr, "custom_edge_lighting_face_down", 0, android.os.UserHandle.USER_CURRENT);
+            if (edgeEnabled && faceDownMode > 0) {
+                android.content.Intent edgeIntent =
+                        new android.content.Intent("org.custom.action.EDGE_LIGHTING_PULSE")
+                                .setPackage(mContext.getPackageName())
+                                .putExtra("from_doze_suppressed", true);
+                mContext.sendBroadcastAsUser(edgeIntent, android.os.UserHandle.SYSTEM);
+            }
+        } catch (Exception ignored) { }
     }
 
     private void onSideFingerprintAcquisitionStarted() {

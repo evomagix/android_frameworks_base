@@ -355,8 +355,13 @@ public final class CustomSystemTweaksController {
                     mAccelSensor = mSensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
                 }
                 if (mAccelSensor != null) {
+                    // Use 1s hardware FIFO batching to minimize CHRE/CPU wakeups (YAAP battery hygiene)
                     mFlipListenerActive = mSensorManager.registerListener(
-                            mFlipListener, mAccelSensor, SensorManager.SENSOR_DELAY_NORMAL, mHandler);
+                            mFlipListener,
+                            mAccelSensor,
+                            SensorManager.SENSOR_DELAY_NORMAL,
+                            1_000_000,
+                            mHandler);
                 }
             }
         } else if (!enabled && mFlipListenerActive) {

@@ -38,6 +38,8 @@ public final class GameModeController {
     public static final String KEY_BLOCK_HEADSUP = "custom_game_mode_block_headsup";
     public static final String KEY_DND = "custom_game_mode_dnd";
     public static final String KEY_BLOCK_GESTURES = "custom_game_mode_block_gestures";
+    public static final String KEY_BYPASS_CHARGING = "custom_bypass_charging_game";
+    public static final String KEY_BYPASS_GAME_ACTIVE = "custom_bypass_charging_game_active";
 
     private final Context mContext;
     private final Handler mHandler;
@@ -64,6 +66,7 @@ public final class GameModeController {
     private boolean mHeadsUpApplied = false;
     private boolean mDndApplied = false;
     private boolean mGesturesApplied = false;
+    private boolean mBypassApplied = false;
 
     public GameModeController(Context context) {
         mContext = context;
@@ -87,8 +90,10 @@ public final class GameModeController {
         String[] keys = {
             KEY_ENABLED, KEY_AUTO_DETECT, KEY_FORCE_ACTIVE, KEY_PACKAGES,
             KEY_PERF, KEY_120HZ, KEY_LOCK_BRIGHTNESS, KEY_BLOCK_HEADSUP,
-            KEY_DND, KEY_BLOCK_GESTURES
+            KEY_DND, KEY_BLOCK_GESTURES, KEY_BYPASS_CHARGING
         };
+        // Clear any stale game-mode bypass state left over from a previous boot
+        Settings.Secure.putIntForUser(cr, KEY_BYPASS_GAME_ACTIVE, 0, UserHandle.USER_CURRENT);
         for (String k : keys) {
             cr.registerContentObserver(Settings.Secure.getUriFor(k), false, observer, UserHandle.USER_ALL);
         }
@@ -224,6 +229,12 @@ public final class GameModeController {
             Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_left", 0.0f, userId);
             Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_right", 0.0f, userId);
         }
+
+        // 7. Carga directa (Bypass Charging) automática durante juegos
+        mBypassApplied = Settings.Secure.getIntForUser(cr, KEY_BYPASS_CHARGING, 0, userId) == 1;
+        if (mBypassApplied) {
+            Settings.Secure.putIntForUser(cr, KEY_BYPASS_GAME_ACTIVE, 1, userId);
+        }
     }
 
     private void deactivate() {
@@ -260,6 +271,10 @@ public final class GameModeController {
             Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_left", mOrigBackLeft, userId);
             Settings.Secure.putFloatForUser(cr, "back_gesture_inset_scale_right", mOrigBackRight, userId);
             mGesturesApplied = false;
+        }
+        if (mBypassApplied) {
+            Settings.Secure.putIntForUser(cr, KEY_BYPASS_GAME_ACTIVE, 0, userId);
+            mBypassApplied = false;
         }
 
         if (mDndApplied && mNotificationManager != null) {
