@@ -101,6 +101,8 @@ public class TrickyStoreService {
     private volatile long mLastKeyboxRefreshElapsedMs = 0L;
     private volatile long mLastPatchRefreshElapsedMs = 0L;
     private static final long REVOCATION_CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000L;
+    private static final long REVOCATION_RETRY_COOLDOWN_MS = 15 * 60 * 1000L;
+    private final Object mRevocationLock = new Object();
     private static final long CACHE_TRUST_WINDOW_MS = 7L * 24 * 60 * 60 * 1000L;
     private static final java.io.File REVOCATION_CACHE_FILE =
         new java.io.File("/data/system/trickystore/revocation_cache.json");
@@ -118,6 +120,60 @@ public class TrickyStoreService {
             "io.va.exposed",
             "com.topjohnwu.lsplant.manager",
             "me.weishu.exposed"
+    );
+    // Packages skipped when auto-targeting a newly installed app: media, browsers,
+    // app stores, root/system tools, and VPN/proxy clients that never run integrity checks.
+    public static final java.util.Set<String> AUTO_TARGET_EXCLUDED_PACKAGES = java.util.Set.of(
+            // App stores
+            "com.looker.droidify",
+            "com.aurora.store",
+            "org.fdroid.fdroid",
+            "com.machiav3lli.fdroid",
+            "dev.imranr.obtainium",
+            // Root and system tools
+            "io.github.muntashirakon.AppManager",
+            "io.github.muntashirakon.AppManager.debug",
+            "com.topjohnwu.magisk",
+            "me.weishu.kernelsu",
+            "me.bmax.apatch",
+            "com.rifsxd.ksunext",
+            "com.sukisu.ultra",
+            "com.termux",
+            "com.termux.api",
+            "com.termux.boot",
+            "com.termux.styling",
+            "com.termux.widget",
+            "moe.shizuku.privileged.api",
+            "com.oasisfeng.greenify",
+            "com.catchingnow.icebox",
+            "web1n.stopapp",
+            "com.absinthe.libchecker",
+            "com.byyoung.setting",
+            "rikka.appops",
+            "rikka.shizuku",
+            // VPN and proxy clients
+            "com.v2ray.ang",
+            "com.v2ray.v2fly",
+            "com.github.kr328.clash",
+            "com.github.metacubex.clash.meta",
+            "io.nekohasekai.sagernet",
+            "io.nekohasekai.sfa",
+            "com.wireguard.android",
+            "org.strongswan.android",
+            "net.mullvad.mullvadvpn",
+            "ch.protonvpn.android",
+            "com.adguard.android",
+            "org.blokada.origin.alarm",
+            "com.tailscale.ipn",
+            // Common media/browsers that don't need hardware attestation spoofing
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.vivaldi.browser",
+            "org.videolan.vlc",
+            "com.spotify.music",
+            "com.google.android.youtube",
+            "com.google.android.apps.youtube.music",
+            "org.zwanoo.android.speedtest"
     );
     // Default TrickyStore targets, in the same syntax as SPOOF_TRICKYSTORE_TARGET:
     // "pkg" is AUTO, "pkg?" leaf hack, "pkg!" cert generation, "pkg-" skip.
@@ -575,9 +631,17 @@ public class TrickyStoreService {
 
     private void checkKeyboxRevocation(String xml) {
         long now = System.currentTimeMillis();
-        if (now - mLastRevocationCheckMs < REVOCATION_CHECK_COOLDOWN_MS) {
-            Log.d(TAG, "Skipping revocation check — ran within 24h");
-            return;
+        long pending = now - REVOCATION_CHECK_COOLDOWN_MS + REVOCATION_RETRY_COOLDOWN_MS;
+        synchronized (mRevocationLock) {
+            long since = now - mLastRevocationCheckMs;
+            if (since >= 0 && since < REVOCATION_CHECK_COOLDOWN_MS) {
+                Log.d(TAG, "Skipping revocation check, not due yet");
+                return;
+            }
+            // Hold off further attempts until the retry interval has passed. Only a
+            // check that gets an answer saves the full 24h cooldown, so a failed check
+            // retries sooner instead of waiting a whole day.
+            mLastRevocationCheckMs = pending;
         }
         new Thread(() -> {
             try {
@@ -597,7 +661,15 @@ public class TrickyStoreService {
                         conn.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
                 org.json.JSONObject entries =
                         new org.json.JSONObject(body).optJSONObject("entries");
-                if (entries == null) return;
+                if (entries == null) {
+                    Log.w(TAG, "Keybox revocation list has no entries, retrying later");
+                    return;
+                }
+                synchronized (mRevocationLock) {
+                    if (mLastRevocationCheckMs == pending) {
+                        mLastRevocationCheckMs = now;
+                    }
+                }
                 for (String serial : serials) {
                     org.json.JSONObject entry = entries.optJSONObject(serial);
                     if (entry == null) continue;
@@ -608,7 +680,6 @@ public class TrickyStoreService {
                         writeCachedRevokedSerial(serial);
                     }
                 }
-                mLastRevocationCheckMs = now;
             } catch (Exception e) {
                 Log.w(TAG, "Keybox revocation check failed, trying offline cache", e);
                 try {

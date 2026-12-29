@@ -15,6 +15,8 @@
  */
 package com.android.server.spoof;
 
+import android.os.Bundle;
+
 public interface AxSpoofManagerInternal {
     String getPifConfig();
 
@@ -27,4 +29,14 @@ public interface AxSpoofManagerInternal {
     String getTrickyStoreKeyBox();
 
     String getTrickyStorePatch();
+
+    String getTensorTargets();
+
+    void setTrickyStoreKeyBox(String keybox);
+
+    Bundle getDuckRkpState();
+
+    void setDuckRkpEnabled(boolean enabled);
+
+    void provisionDuckRkp();
 }

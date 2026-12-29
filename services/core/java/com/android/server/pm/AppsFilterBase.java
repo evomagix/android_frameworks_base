@@ -53,6 +53,10 @@ import com.android.server.utils.WatchedSparseSetArray;
 
 import java.io.PrintWriter;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -406,11 +410,86 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
         return false;
     }
 
+    private static volatile Map<String, Set<String>> sSandboxHideRules = Collections.emptyMap();
+
+    /**
+     * Updates per-app package visibility hiding rules from Settings.Secure.CUSTOM_SANDBOX_HIDE_RULES.
+     * Format: {@code callerPkg=hiddenPkg1,hiddenPkg2;otherCaller=hiddenPkg3}
+     * Use {@code *=hiddenPkg} to hide a package from all untrusted third-party apps.
+     */
+    public static void updateSandboxHideRules(@Nullable String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            sSandboxHideRules = Collections.emptyMap();
+            return;
+        }
+        Map<String, Set<String>> parsed = new HashMap<>();
+        for (String rule : raw.split(";")) {
+            String trimmed = rule.trim();
+            int eq = trimmed.indexOf('=');
+            if (eq <= 0 || eq >= trimmed.length() - 1) continue;
+            String caller = trimmed.substring(0, eq).trim();
+            String targetsPart = trimmed.substring(eq + 1).trim();
+            if (caller.isEmpty() || targetsPart.isEmpty()) continue;
+            Set<String> hidden = parsed.computeIfAbsent(caller, k -> new HashSet<>());
+            for (String t : targetsPart.split(",")) {
+                String target = t.trim();
+                if (!target.isEmpty()) {
+                    hidden.add(target);
+                }
+            }
+        }
+        sSandboxHideRules = parsed.isEmpty()
+                ? Collections.emptyMap()
+                : Collections.unmodifiableMap(parsed);
+    }
+
+    private static boolean isHiddenBySandboxRule(@NonNull Computer snapshot, int callingUid,
+            @Nullable Object callingSetting, @Nullable String targetPackageName) {
+        if (targetPackageName == null) return false;
+        final Map<String, Set<String>> rules = sSandboxHideRules;
+        if (rules.isEmpty()) return false;
+        final int callingAppId = UserHandle.getAppId(callingUid);
+        if (callingAppId < Process.FIRST_APPLICATION_UID) return false;
+
+        // Global wildcard rules (*=pkg1,pkg2) hide from all untrusted callers.
+        Set<String> globalHidden = rules.get("*");
+        if (globalHidden != null && globalHidden.contains(targetPackageName)
+                && !canAccessHiddenPackages(snapshot, callingUid, callingSetting)) {
+            return true;
+        }
+
+        if (callingSetting instanceof PackageStateInternal) {
+            final PackageStateInternal ps = (PackageStateInternal) callingSetting;
+            Set<String> perCaller = rules.get(ps.getPackageName());
+            if (perCaller != null && perCaller.contains(targetPackageName)) {
+                return true;
+            }
+            if (ps.hasSharedUser()) {
+                final SharedUserApi sharedUser = snapshot.getSharedUser(ps.getSharedUserAppId());
+                if (sharedUser != null) {
+                    for (PackageStateInternal member : sharedUser.getPackageStates()) {
+                        if (member == null) continue;
+                        Set<String> memberRules = rules.get(member.getPackageName());
+                        if (memberRules != null && memberRules.contains(targetPackageName)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } else if (callingSetting instanceof SharedUserApi) {
+            for (PackageStateInternal member : ((SharedUserApi) callingSetting).getPackageStates()) {
+                if (member == null) continue;
+                Set<String> memberRules = rules.get(member.getPackageName());
+                if (memberRules != null && memberRules.contains(targetPackageName)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public static boolean shouldHideFromUid(@NonNull Computer snapshot, int callingUid,
             @Nullable String targetPackageName) {
-        if (!isHiddenPackage(targetPackageName)) {
-            return false;
-        }
         final int callingAppId = UserHandle.getAppId(callingUid);
         if (callingAppId < Process.FIRST_APPLICATION_UID) {
             return false;
@@ -423,6 +502,12 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                 snapshot.getPackageOrSharedUser(callingAppId);
         final Object callingSetting = p == null ? null
                 : (p.first != null ? p.first : p.second);
+        if (isHiddenBySandboxRule(snapshot, callingUid, callingSetting, targetPackageName)) {
+            return true;
+        }
+        if (!isHiddenPackage(targetPackageName)) {
+            return false;
+        }
         return !canAccessHiddenPackages(snapshot, callingUid, callingSetting);
     }
 
@@ -511,6 +596,15 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                     && !isRetainedImplicitlyQueryable(callingUid, hiddenTargetUid)) {
                 if (DEBUG_LOGGING || mFeatureConfig.isLoggingEnabled(callingAppId)) {
                     log(callingSetting, targetPkgSetting, "BLOCKED (hidden package)");
+                }
+                return true;
+            }
+            if (isHiddenBySandboxRule(computer, callingUid, callingSetting,
+                    targetPkgSetting.getPackageName())
+                    && !isImplicitlyQueryable(callingUid, hiddenTargetUid)
+                    && !isRetainedImplicitlyQueryable(callingUid, hiddenTargetUid)) {
+                if (DEBUG_LOGGING || mFeatureConfig.isLoggingEnabled(callingAppId)) {
+                    log(callingSetting, targetPkgSetting, "BLOCKED (sandbox rule)");
                 }
                 return true;
             }

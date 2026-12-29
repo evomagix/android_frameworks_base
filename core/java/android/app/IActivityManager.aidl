@@ -1084,4 +1084,9 @@ interface IActivityManager {
     String getSpoofTrickyStoreTarget();
     String getSpoofTrickyStoreKeyBox();
     String getSpoofTrickyStorePatch();
+    String getSpoofTensorTargets();
+    void setSpoofTrickyStoreKeyBox(String keybox);
+    Bundle getDuckRkpState();
+    void setDuckRkpEnabled(boolean enabled);
+    void provisionDuckRkp();
 }

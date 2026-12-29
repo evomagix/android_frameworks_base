@@ -42,6 +42,11 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.MemoryFile;
 import android.os.MessageQueue;
+import android.os.Process;
+import android.os.SystemClock;
+import android.os.UserHandle;
+import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.Log;
 import android.util.SparseArray;
 import android.util.SparseBooleanArray;
@@ -274,12 +279,76 @@ public class SystemSensorManager extends SensorManager {
         return mFullDynamicSensorsList;
     }
 
+    private static final long SENSOR_BLOCK_CACHE_TTL_MS = 5_000L;
+    private static final Object sSensorBlockLock = new Object();
+    private static long sSensorBlockCheckedAtMs = 0L;
+    private static boolean sSensorBlockEnabled = false;
+    private static String sSensorBlockedRaw = null;
+    private static java.util.Set<String> sSensorBlockedApps = Collections.emptySet();
+
+    private boolean isMotionSensorBlocked(Sensor sensor) {
+        if (sensor == null || mContext == null) return false;
+        final int appId = UserHandle.getAppId(Process.myUid());
+        if (appId < Process.FIRST_APPLICATION_UID) return false;
+        final int type = sensor.getType();
+        if (type != Sensor.TYPE_SIGNIFICANT_MOTION
+                && type != Sensor.TYPE_ACCELEROMETER
+                && type != Sensor.TYPE_LINEAR_ACCELERATION
+                && type != Sensor.TYPE_GYROSCOPE
+                && type != Sensor.TYPE_STEP_COUNTER
+                && type != Sensor.TYPE_STEP_DETECTOR) {
+            return false;
+        }
+        final long now = SystemClock.elapsedRealtime();
+        boolean enabled;
+        java.util.Set<String> blocked;
+        synchronized (sSensorBlockLock) {
+            if (sSensorBlockCheckedAtMs == 0L
+                    || now - sSensorBlockCheckedAtMs >= SENSOR_BLOCK_CACHE_TTL_MS) {
+                sSensorBlockCheckedAtMs = now;
+                try {
+                    sSensorBlockEnabled = Settings.Global.getInt(
+                            mContext.getContentResolver(),
+                            Settings.Global.SENSOR_BLOCK, 0) == 1;
+                    String raw = sSensorBlockEnabled
+                            ? Settings.Global.getString(
+                                    mContext.getContentResolver(),
+                                    Settings.Global.SENSOR_BLOCKED_APP)
+                            : null;
+                    if (!TextUtils.equals(raw, sSensorBlockedRaw)) {
+                        sSensorBlockedRaw = raw;
+                        if (TextUtils.isEmpty(raw)) {
+                            sSensorBlockedApps = Collections.emptySet();
+                        } else {
+                            java.util.HashSet<String> set = new java.util.HashSet<>();
+                            for (String item : raw.split("\\|")) {
+                                String trimmed = item.trim();
+                                if (!trimmed.isEmpty()) set.add(trimmed);
+                            }
+                            sSensorBlockedApps = Collections.unmodifiableSet(set);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    sSensorBlockEnabled = false;
+                }
+            }
+            enabled = sSensorBlockEnabled;
+            blocked = sSensorBlockedApps;
+        }
+        if (!enabled || blocked.isEmpty()) return false;
+        String pkgName = mContext.getPackageName();
+        return pkgName != null && blocked.contains(pkgName);
+    }
+
     /** @hide */
     @Override
     protected boolean registerListenerImpl(SensorEventListener listener, Sensor sensor,
             int delayUs, Handler handler, int maxBatchReportLatencyUs, int reservedFlags) {
         if (listener == null || sensor == null) {
             Log.e(TAG, "sensor or listener is null");
+            return false;
+        }
+        if (isMotionSensorBlocked(sensor)) {
             return false;
         }
         // Trigger Sensors should use the requestTriggerSensor call.
@@ -371,6 +440,9 @@ public class SystemSensorManager extends SensorManager {
         if (listener == null) throw new IllegalArgumentException("listener cannot be null");
 
         if (sensor.getReportingMode() != Sensor.REPORTING_MODE_ONE_SHOT) return false;
+        if (isMotionSensorBlocked(sensor)) {
+            return false;
+        }
 
         if (mTriggerListeners.size() >= MAX_LISTENER_COUNT) {
             throw new IllegalStateException("request failed, "

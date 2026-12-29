@@ -21310,6 +21310,74 @@ public class ActivityManagerService extends IActivityManager.Stub
         return service != null ? service.getTrickyStorePatch() : null;
     }
 
+    @Override
+    public String getSpoofTensorTargets() {
+        final AxSpoofManagerInternal service = getAxSpoofManager();
+        return service != null ? service.getTensorTargets() : null;
+    }
+
+    private void enforceSpoofAdminPermission() {
+        mContext.enforceCallingOrSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS,
+                "Spoofing admin APIs require WRITE_SECURE_SETTINGS");
+        if (UserHandle.getUserId(Binder.getCallingUid()) != UserHandle.USER_SYSTEM) {
+            throw new SecurityException("Spoofing admin APIs are restricted to system user");
+        }
+    }
+
+    @Override
+    public void setSpoofTrickyStoreKeyBox(String keybox) {
+        enforceSpoofAdminPermission();
+        final long token = Binder.clearCallingIdentity();
+        try {
+            final AxSpoofManagerInternal service = getAxSpoofManager();
+            if (service != null) {
+                service.setTrickyStoreKeyBox(keybox);
+            }
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public Bundle getDuckRkpState() {
+        enforceSpoofAdminPermission();
+        final long token = Binder.clearCallingIdentity();
+        try {
+            final AxSpoofManagerInternal service = getAxSpoofManager();
+            return service != null ? service.getDuckRkpState() : new Bundle();
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public void setDuckRkpEnabled(boolean enabled) {
+        enforceSpoofAdminPermission();
+        final long token = Binder.clearCallingIdentity();
+        try {
+            final AxSpoofManagerInternal service = getAxSpoofManager();
+            if (service != null) {
+                service.setDuckRkpEnabled(enabled);
+            }
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public void provisionDuckRkp() {
+        enforceSpoofAdminPermission();
+        final long token = Binder.clearCallingIdentity();
+        try {
+            final AxSpoofManagerInternal service = getAxSpoofManager();
+            if (service != null) {
+                service.provisionDuckRkp();
+            }
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
     // uid indexed collection of lists of ANR warning callback.
     @GuardedBy("mAnrWarningCallbacks")
     private final SparseArray<List<IAnrWarningCallback>> mAnrWarningCallbacks = new SparseArray<>();

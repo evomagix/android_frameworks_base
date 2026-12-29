@@ -850,11 +850,15 @@ public class ApplicationPackageManager extends PackageManager {
         // TODO(b/375000483): Refactor all of this logic, including flag queries, into
         // the SystemFeaturesCache class after initial rollout and validation.
 
-        if (PlayIntegritySpoofService.isPhotosPackage(ActivityThread.currentPackageName())) {
+        final String currentPkg = ActivityThread.currentPackageName();
+        if (currentPkg != null) {
             PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
-            Boolean spoofedResult = pifService.hasSystemFeature(name, version);
-            if (spoofedResult != null) {
-                return spoofedResult;
+            if (PlayIntegritySpoofService.isPhotosPackage(currentPkg)
+                    || pifService.isTensorTargetActive(currentPkg)) {
+                Boolean spoofedResult = pifService.hasSystemFeature(name, version);
+                if (spoofedResult != null) {
+                    return spoofedResult;
+                }
             }
         }
 

@@ -8224,6 +8224,9 @@ public final class ActivityThread extends ClientTransactionHandler
             }
         } else if (PlayIntegritySpoofService.isNetflixPackage(data.appInfo.packageName)) {
             PlayIntegritySpoofService.getInstance().spoofNetflixProps(appContext);
+        } else {
+            PlayIntegritySpoofService.getInstance()
+                    .spoofTensorPropsIfTargeted(data.appInfo.packageName);
         }
 
         if ((data.appInfo.flags & (ApplicationInfo.FLAG_SYSTEM

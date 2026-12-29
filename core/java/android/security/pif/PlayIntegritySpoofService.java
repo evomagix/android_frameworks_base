@@ -64,6 +64,15 @@ public final class PlayIntegritySpoofService {
         "MODEL", "Pixel 9 Pro XL"
     );
 
+    private static final Map<String, Object> TENSOR_PIXEL_PROPS = Map.of(
+        "BRAND", "google",
+        "MANUFACTURER", "Google",
+        "DEVICE", "blazer",
+        "PRODUCT", "blazer",
+        "HARDWARE", "blazer",
+        "MODEL", "Pixel 10 Pro"
+    );
+
     private static final long LOAD_RETRY_INTERVAL_MS = 5000;
 
     private static final Map<String, Object> PIXEL_XL_PROPS = Map.of(
@@ -224,6 +233,66 @@ public final class PlayIntegritySpoofService {
             sInstance = new PlayIntegritySpoofService();
         }
         return sInstance;
+    }
+
+    /** Drops the loaded config so the next use in this process reads the current one. */
+    public static synchronized void invalidate() {
+        sInstance = null;
+    }
+
+    private volatile Map<String, Long> mTensorTargets = Collections.emptyMap();
+    private volatile long mLastTensorRefreshMs = 0L;
+    private static final long TENSOR_REFRESH_COOLDOWN_MS = 10_000L;
+
+    public boolean isTensorTargetActive(String packageName) {
+        if (packageName == null || packageName.isEmpty()) return false;
+        long now = System.currentTimeMillis();
+        if (now - mLastTensorRefreshMs >= TENSOR_REFRESH_COOLDOWN_MS) {
+            mLastTensorRefreshMs = now;
+            refreshTensorTargetsLocked();
+        }
+        Long expiresAt = mTensorTargets.get(packageName);
+        if (expiresAt == null) return false;
+        return expiresAt == 0L || now < expiresAt;
+    }
+
+    private void refreshTensorTargetsLocked() {
+        try {
+            IActivityManager service = ActivityManager.getService();
+            if (service == null) return;
+            String raw = service.getSpoofTensorTargets();
+            if (raw == null || raw.trim().isEmpty()) {
+                mTensorTargets = Collections.emptyMap();
+                return;
+            }
+            Map<String, Long> parsed = new HashMap<>();
+            for (String token : raw.split("[\\n,|]+")) {
+                String entry = token.trim();
+                if (entry.isEmpty()) continue;
+                int sep = entry.indexOf(':');
+                if (sep > 0) {
+                    String pkg = entry.substring(0, sep).trim();
+                    long exp = 0L;
+                    try {
+                        exp = Long.parseLong(entry.substring(sep + 1).trim());
+                    } catch (NumberFormatException ignored) {
+                    }
+                    if (!pkg.isEmpty()) parsed.put(pkg, exp);
+                } else {
+                    parsed.put(entry, 0L);
+                }
+            }
+            mTensorTargets = Collections.unmodifiableMap(parsed);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public void spoofTensorPropsIfTargeted(String packageName) {
+        if (!isTensorTargetActive(packageName)) return;
+        for (Map.Entry<String, Object> entry : TENSOR_PIXEL_PROPS.entrySet()) {
+            spoofField(entry.getKey(), String.valueOf(entry.getValue()), "TensorTarget");
+        }
+        Log.i(TAG, "Timed Tensor/Pixel spoof active for " + packageName);
     }
 
     private static boolean canLoadNow() {
@@ -1085,6 +1154,13 @@ public final class PlayIntegritySpoofService {
         if (name == null) return null;
 
         final String pkgName = ActivityThread.currentPackageName();
+        if (pkgName != null && isTensorTargetActive(pkgName)) {
+            if (FEATURES_TENSOR.contains(name)
+                    || FEATURES_PIXEL.contains(name)
+                    || FEATURES_PIXEL_OTHERS.contains(name)) {
+                return true;
+            }
+        }
         if (pkgName != null && PRIV_PKGS.contains(pkgName)) {
             if (shouldSpoofPhotos(pkgName)) {
                 if (FEATURES_PIXEL.contains(name)) return false;

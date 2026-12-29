@@ -2539,6 +2539,12 @@ public class SettingsProvider extends ContentProvider {
             return;
         }
         ApplicationInfo ai = getCallingApplicationInfoOrThrow();
+        // Holds private attestation keys, so preinstalled apps such as GMS must not read it either.
+        if (settingsType == SETTINGS_TYPE_SECURE
+                && Secure.SPOOF_TRICKYSTORE_KEYBOX.equals(settingName)
+                && !ai.isSignedWithPlatformKey()) {
+            throw new SecurityException("Settings key: <" + settingName + "> is not readable.");
+        }
         if (ai.isSystemApp() || ai.isSignedWithPlatformKey()) {
             return;
         }

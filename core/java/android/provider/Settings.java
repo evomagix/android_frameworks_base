@@ -12001,6 +12001,111 @@ public final class Settings {
                 "spoof_trickystore_keybox_alerts";
 
         /** @hide */
+        @Readable
+        public static final String SPOOF_TRICKYSTORE_ENABLED =
+                "spoof_trickystore_enabled";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_TRICKYSTORE_AUTO_TARGET =
+                "spoof_trickystore_auto_target";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_TRICKYSTORE_KEYBOX_URL =
+                "spoof_trickystore_keybox_url";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_TRICKYSTORE_KEYBOX_AUTO_SYNC =
+                "spoof_trickystore_keybox_auto_sync";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_DUCK_RKP_ENABLED =
+                "spoof_duck_rkp_enabled";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_PIF_AUTO_REFRESH =
+                "spoof_pif_auto_refresh";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_PIF_AUTO_SOURCE =
+                "spoof_pif_auto_source";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_PIF_AUTO_REFRESH_INTERVAL_HOURS =
+                "spoof_pif_auto_refresh_interval_hours";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_PIF_AUTO_SYNC_PATCH =
+                "spoof_pif_auto_sync_patch";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_TENSOR_TARGETS =
+                "spoof_tensor_targets";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_BANKING_AUTO_HIDE =
+                "spoof_banking_auto_hide";
+
+        /** @hide */
+        @Readable
+        public static final String CUSTOM_SANDBOX_HIDE_RULES =
+                "custom_sandbox_hide_rules";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_ENABLED = "sleep_mode_enabled";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_AUTO_MODE = "sleep_mode_auto_mode";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_AUTO_TIME = "sleep_mode_auto_time";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_AUTO_ACTIVE = "sleep_mode_auto_active";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_WIFI_TOGGLE = "sleep_mode_wifi_toggle";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_BLUETOOTH_TOGGLE = "sleep_mode_bluetooth_toggle";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_CELLULAR_TOGGLE = "sleep_mode_cellular_toggle";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_SENSORS_TOGGLE = "sleep_mode_sensors_toggle";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_RINGER_MODE = "sleep_mode_ringer_mode";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_GRAYSCALE_TOGGLE = "sleep_mode_grayscale_toggle";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_BATTERY_SAVER_TOGGLE =
+                "sleep_mode_battery_saver_toggle";
+
+        /** @hide */
         static boolean isDevOrAdbKey(String name) {
             return Global.ADB_ENABLED.equals(name)
                     || Global.ADB_WIFI_ENABLED.equals(name)
@@ -20008,6 +20113,18 @@ public final class Settings {
          */
         public static final String UIDS_ALLOWED_ON_RESTRICTED_NETWORKS =
                 "uids_allowed_on_restricted_networks";
+
+        /** @hide */
+        @Readable
+        public static final String SLEEP_MODE_SAVED_STATE = "sleep_mode_saved_state";
+
+        /** @hide */
+        @Readable
+        public static final String SENSOR_BLOCK = "sensor_block";
+
+        /** @hide */
+        @Readable
+        public static final String SENSOR_BLOCKED_APP = "sensor_blocked_app";
 
         /**
          * A semi-colon separated list of Bluetooth hearing devices' local ambient volume data.
