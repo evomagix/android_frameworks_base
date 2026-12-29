@@ -635,10 +635,50 @@ public final class AccessibilityManager {
      * @return True if accessibility is enabled, false otherwise.
      */
     public boolean isEnabled() {
+        if (shouldHideAccessibilityForCaller()) {
+            return false;
+        }
         synchronized (mLock) {
             return mIsEnabled || hasAnyDirectConnection()
                     || (mAccessibilityPolicy != null && mAccessibilityPolicy.isEnabled(mIsEnabled));
         }
+    }
+
+    private boolean shouldHideAccessibilityForCaller() {
+        final int appId = android.os.UserHandle.getAppId(android.os.Process.myUid());
+        if (appId < android.os.Process.FIRST_APPLICATION_UID) {
+            return false;
+        }
+        final String pkg = android.app.ActivityThread.currentPackageName();
+        if (pkg == null || pkg.isEmpty()
+                || "android".equals(pkg)
+                || "com.android.settings".equals(pkg)
+                || "com.android.systemui".equals(pkg)) {
+            return false;
+        }
+        try {
+            if (android.security.gameprops.GamePropsSpoofService.getInstance()
+                    .isHideAccessibility(pkg)) {
+                return true;
+            }
+            android.app.Application app = android.app.ActivityThread.currentApplication();
+            if (app != null && app.getContentResolver() != null) {
+                String raw = android.provider.Settings.Secure.getStringForUser(
+                        app.getContentResolver(),
+                        android.provider.Settings.Secure.SPOOF_HIDE_A11Y_APPS,
+                        android.os.UserHandle.myUserId());
+                if (raw != null && !raw.isEmpty()) {
+                    for (String item : raw.split("\\|")) {
+                        if (pkg.equals(item)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // Fall through safely
+        }
+        return false;
     }
 
     /**
@@ -934,6 +974,9 @@ public final class AccessibilityManager {
      */
     public List<AccessibilityServiceInfo> getEnabledAccessibilityServiceList(
             int feedbackTypeFlags, int userId) {
+        if (shouldHideAccessibilityForCaller()) {
+            return Collections.emptyList();
+        }
         final IAccessibilityManager service;
         synchronized (mLock) {
             service = getServiceLocked();

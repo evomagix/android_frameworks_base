@@ -54,6 +54,15 @@ public final class PlayIntegritySpoofService {
     private static final String VENDING_PACKAGE = "com.android.vending";
     private static final String GMS_PACKAGE = "com.google.android.gms";
     private static final String GPHOTOS_PACKAGE = "com.google.android.apps.photos";
+    private static final String NETFLIX_PACKAGE = "com.netflix.mediaclient";
+
+    private static final Map<String, Object> NETFLIX_PROPS = Map.of(
+        "BRAND", "google",
+        "MANUFACTURER", "Google",
+        "DEVICE", "komodo",
+        "PRODUCT", "komodo",
+        "MODEL", "Pixel 9 Pro XL"
+    );
 
     private static final long LOAD_RETRY_INTERVAL_MS = 5000;
 
@@ -668,6 +677,77 @@ public final class PlayIntegritySpoofService {
 
     private static native boolean nativeSpoofProperties(
             String[] keys, String[] values, boolean debug);
+
+    public static boolean isNetflixPackage(String packageName) {
+        return NETFLIX_PACKAGE.equals(packageName);
+    }
+
+    public void spoofNetflixProps(android.content.Context context) {
+        if (context == null) return;
+        try {
+            if (android.provider.Settings.Secure.getIntForUser(
+                    context.getContentResolver(),
+                    android.provider.Settings.Secure.SPOOF_NETFLIX,
+                    0,
+                    android.os.UserHandle.myUserId()) != 1) {
+                return;
+            }
+            for (Map.Entry<String, Object> entry : NETFLIX_PROPS.entrySet()) {
+                spoofField(entry.getKey(), String.valueOf(entry.getValue()), "Netflix");
+            }
+            Log.i(TAG, "Netflix device spoofing active");
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to apply Netflix spoof", t);
+        }
+    }
+
+    /**
+     * Virtualizes bootloader-state and custom-ROM identifying system properties
+     * for untrusted third-party user apps so banking and anti-tamper libraries
+     * see a clean locked stock environment without affecting system apps.
+     */
+    public void spoofBootloaderAndRomProperties(android.content.Context context) {
+        if (context == null || mPropsSpoofed) return;
+        try {
+            if (android.provider.Settings.Secure.getIntForUser(
+                    context.getContentResolver(),
+                    android.provider.Settings.Secure.SPOOF_HIDE_ROM_PROPS,
+                    1,
+                    android.os.UserHandle.myUserId()) == 0) {
+                return;
+            }
+            Map<String, String> props = new HashMap<>();
+            props.put("ro.boot.verifiedbootstate", "green");
+            props.put("ro.boot.vbmeta.device_state", "locked");
+            props.put("ro.boot.flash.locked", "1");
+            props.put("ro.boot.warranty_bit", "0");
+            props.put("ro.warranty_bit", "0");
+            props.put("ro.debuggable", "0");
+            props.put("ro.secure", "1");
+            props.put("ro.build.tags", "release-keys");
+            props.put("ro.build.type", "user");
+            props.put("init.svc.adbd", "stopped");
+            props.put("ro.lineage.version", "");
+            props.put("ro.lineage.display.version", "");
+            props.put("ro.lineage.build.version", "");
+            props.put("ro.lineage.device", "");
+            props.put("ro.lineage.releasetype", "");
+            props.put("ro.modversion", "");
+            props.put("ro.custom.version", "");
+
+            String[] keys = new String[props.size()];
+            String[] values = new String[props.size()];
+            int i = 0;
+            for (Map.Entry<String, String> e : props.entrySet()) {
+                keys[i] = e.getKey();
+                values[i] = e.getValue();
+                i++;
+            }
+            nativeSpoofProperties(keys, values, false);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to virtualize bootloader/ROM props", t);
+        }
+    }
 
     public void spoofSignature() {
         if (!mSpoofSignature || mSignatureSpoofed) return;

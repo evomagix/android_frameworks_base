@@ -366,11 +366,19 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
     );
 
     private static final Set<String> ROM_PACKAGES_EXACT = Set.of(
-            "lineageos.platform"
+            "lineageos.platform",
+            "com.android.appdatabackup",
+            "com.chiller3.bcr"
     );
 
     private static final String[] ROM_PACKAGE_PREFIXES = {
             "org.lineageos.",
+            "org.customos.",
+            "com.evomagix.",
+            "com.mist.",
+            "org.voltageos.",
+            "org.evolution.",
+            "com.power.hub.",
             "co.aospa.",
             "org.protonaosp.",
             "org.omnirom.",

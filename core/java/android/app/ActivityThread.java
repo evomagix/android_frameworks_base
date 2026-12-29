@@ -8222,6 +8222,14 @@ public final class ActivityThread extends ClientTransactionHandler
             if (pifService.shouldSpoofPhotos(data.appInfo.packageName)) {
                 pifService.spoofPhotosProps();
             }
+        } else if (PlayIntegritySpoofService.isNetflixPackage(data.appInfo.packageName)) {
+            PlayIntegritySpoofService.getInstance().spoofNetflixProps(appContext);
+        }
+
+        if ((data.appInfo.flags & (ApplicationInfo.FLAG_SYSTEM
+                | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0
+                && !PlayIntegritySpoofService.isTargetProcess(data.processName)) {
+            PlayIntegritySpoofService.getInstance().spoofBootloaderAndRomProperties(appContext);
         }
 
         // Initialize the default http proxy in this process.

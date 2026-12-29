@@ -40,10 +40,32 @@ public final class AxSpoofManagerService extends SystemService {
     private static final String VENDING_PACKAGE = "com.android.vending";
     private static final String DROIDGUARD_PROCESS = "com.google.android.gms.unstable";
     private static final String PHOTOS_PACKAGE = "com.google.android.apps.photos";
+    private static final String WALLET_PACKAGE = "com.google.android.apps.walletnfcrel";
+    private static final String NETFLIX_PACKAGE = "com.netflix.mediaclient";
+
+    // Default Pixel Beta profile seeded once on a fresh flash so Basic + Device
+    // Integrity works out of the box before the user fetches a newer Canary/Beta profile.
+    private static final String DEFAULT_PIF_JSON = "{\n"
+            + "  \"MANUFACTURER\": \"Google\",\n"
+            + "  \"MODEL\": \"Pixel 9 Pro XL\",\n"
+            + "  \"BRAND\": \"google\",\n"
+            + "  \"PRODUCT\": \"komodo_beta\",\n"
+            + "  \"DEVICE\": \"komodo\",\n"
+            + "  \"FINGERPRINT\": \"google/komodo_beta/komodo:16/BP41.250822.010/14056002:user/release-keys\",\n"
+            + "  \"SECURITY_PATCH\": \"2026-09-05\",\n"
+            + "  \"DEVICE_INITIAL_SDK_INT\": \"34\",\n"
+            + "  \"spoofBuild\": true,\n"
+            + "  \"spoofProps\": true,\n"
+            + "  \"spoofVendingBuild\": true,\n"
+            + "  \"spoofVendingSdk\": false,\n"
+            + "  \"spoofProvider\": false,\n"
+            + "  \"spoofSignature\": false\n"
+            + "}";
 
     private static final String[] WATCHED_KEYS = {
             Settings.Secure.SPOOF_PIF_CONFIG,
             Settings.Secure.SPOOF_PIF_PHOTOS,
+            Settings.Secure.SPOOF_NETFLIX,
             Settings.Secure.SPOOF_GAMEPROPS_CONFIG,
             Settings.Secure.SPOOF_TRICKYSTORE_TARGET,
             Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX,
@@ -96,6 +118,7 @@ public final class AxSpoofManagerService extends SystemService {
         refreshAll();
         registerObserver();
         mReady = true;
+        maybeSeedDefaultPif();
         maybeSeedDefaultTargets(false);
         Slog.i(TAG, "AxSpoofManager ready");
     }
@@ -123,8 +146,14 @@ public final class AxSpoofManagerService extends SystemService {
                     restartPifTargets();
                 } else if (Settings.Secure.SPOOF_PIF_PHOTOS.equals(key)) {
                     restartPhotos();
+                } else if (Settings.Secure.SPOOF_NETFLIX.equals(key)) {
+                    restartPackage(NETFLIX_PACKAGE);
                 } else if (Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX.equals(key)) {
                     maybeSeedDefaultTargets(true);
+                    restartPifTargets();
+                } else if (Settings.Secure.SPOOF_TRICKYSTORE_TARGET.equals(key)
+                        || Settings.Secure.SPOOF_TRICKYSTORE_PATCH.equals(key)) {
+                    restartPifTargets();
                 }
             }
         };
@@ -194,7 +223,27 @@ public final class AxSpoofManagerService extends SystemService {
         }
     }
 
-    /** Restarts DroidGuard and Play Store so they pick up a new PIF config. */
+    private void maybeSeedDefaultPif() {
+        try {
+            // Null means never configured (fresh install); "" means user explicitly cleared it.
+            String pif = readSetting(Settings.Secure.SPOOF_PIF_CONFIG);
+            if (pif != null) {
+                return;
+            }
+            Settings.Secure.putStringForUser(
+                    mResolver,
+                    Settings.Secure.SPOOF_PIF_CONFIG,
+                    DEFAULT_PIF_JSON,
+                    mUserId);
+            refreshKey(Settings.Secure.SPOOF_PIF_CONFIG);
+            Slog.i(TAG, "Seeded default Pixel Beta PIF profile for fresh install (user "
+                    + mUserId + ")");
+        } catch (Throwable t) {
+            Slog.w(TAG, "Failed to seed default PIF profile", t);
+        }
+    }
+
+    /** Restarts DroidGuard, Play Store, and Wallet so they pick up new PIF/TrickyStore config. */
     private void restartPifTargets() {
         try {
             ActivityManager am = getContext().getSystemService(ActivityManager.class);
@@ -202,10 +251,22 @@ public final class AxSpoofManagerService extends SystemService {
                 return;
             }
             am.forceStopPackageAsUser(VENDING_PACKAGE, mUserId);
+            am.forceStopPackageAsUser(WALLET_PACKAGE, mUserId);
             killProcesses(am, DROIDGUARD_PROCESS, false);
             killProcesses(am, VENDING_PACKAGE, false);
         } catch (Throwable t) {
             Slog.w(TAG, "Failed to restart PIF target processes", t);
+        }
+    }
+
+    private void restartPackage(String pkg) {
+        try {
+            ActivityManager am = getContext().getSystemService(ActivityManager.class);
+            if (am != null) {
+                am.forceStopPackageAsUser(pkg, mUserId);
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Failed to restart " + pkg, t);
         }
     }
 

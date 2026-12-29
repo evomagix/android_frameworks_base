@@ -7762,6 +7762,14 @@ public final class Settings {
                 return Global.getStringForUser(resolver, name, userId);
             }
 
+            if (isDevOrAdbKey(name) && shouldHideSettingForCaller(resolver, SPOOF_HIDE_DEV_APPS, userId)) {
+                return "0";
+            }
+            if ((ACCESSIBILITY_ENABLED.equals(name) || ENABLED_ACCESSIBILITY_SERVICES.equals(name))
+                    && shouldHideAccessibilityForCaller(resolver, userId)) {
+                return ACCESSIBILITY_ENABLED.equals(name) ? "0" : "";
+            }
+
             if (MOVED_TO_LOCK_SETTINGS.contains(name) && Process.myUid() != Process.SYSTEM_UID) {
                 // No context; use the ActivityThread's context as an approximation for
                 // determining the target API level.
@@ -11970,6 +11978,90 @@ public final class Settings {
         /** @hide */
         @Readable
         public static final String SPOOF_TRICKYSTORE_PATCH = "spoof_trickystore_patch";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_HIDE_DEV_APPS = "spoof_hide_dev_apps";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_HIDE_A11Y_APPS = "spoof_hide_a11y_apps";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_HIDE_ROM_PROPS = "spoof_hide_rom_props";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_NETFLIX = "spoof_netflix";
+
+        /** @hide */
+        @Readable
+        public static final String SPOOF_TRICKYSTORE_KEYBOX_ALERTS =
+                "spoof_trickystore_keybox_alerts";
+
+        /** @hide */
+        static boolean isDevOrAdbKey(String name) {
+            return Global.ADB_ENABLED.equals(name)
+                    || Global.ADB_WIFI_ENABLED.equals(name)
+                    || Global.DEVELOPMENT_SETTINGS_ENABLED.equals(name)
+                    || "mock_location".equals(name);
+        }
+
+        /** @hide */
+        static boolean shouldHideSettingForCaller(
+                ContentResolver resolver, String listKey, int userId) {
+            if (resolver == null) return false;
+            final int appId = UserHandle.getAppId(Process.myUid());
+            if (appId < Process.FIRST_APPLICATION_UID) return false;
+            final String pkg = ActivityThread.currentPackageName();
+            if (pkg == null || pkg.isEmpty()
+                    || "android".equals(pkg)
+                    || "com.android.settings".equals(pkg)
+                    || "com.android.systemui".equals(pkg)
+                    || "com.android.shell".equals(pkg)) {
+                return false;
+            }
+            try {
+                final String raw = sNameValueCache.getStringForUser(resolver, listKey, userId);
+                return pipeListContains(raw, pkg);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        /** @hide */
+        static boolean shouldHideAccessibilityForCaller(ContentResolver resolver, int userId) {
+            if (shouldHideSettingForCaller(resolver, SPOOF_HIDE_A11Y_APPS, userId)) {
+                return true;
+            }
+            final int appId = UserHandle.getAppId(Process.myUid());
+            if (appId < Process.FIRST_APPLICATION_UID) return false;
+            final String pkg = ActivityThread.currentPackageName();
+            if (pkg == null || pkg.isEmpty()) return false;
+            try {
+                return android.security.gameprops.GamePropsSpoofService.getInstance()
+                        .isHideAccessibility(pkg);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        private static boolean pipeListContains(String list, String pkg) {
+            if (list == null || list.isEmpty()) return false;
+            int start = 0;
+            final int len = list.length();
+            final int pkgLen = pkg.length();
+            while (start < len) {
+                int end = list.indexOf('|', start);
+                if (end < 0) end = len;
+                if (end - start == pkgLen && list.regionMatches(start, pkg, 0, pkgLen)) {
+                    return true;
+                }
+                start = end + 1;
+            }
+            return false;
+        }
 
         /**
          * Indicates whether the lock screen should display silent notifications.
@@ -20065,6 +20157,11 @@ public final class Settings {
                 Log.w(TAG, "Setting " + name + " has moved from android.provider.Settings.Global"
                         + " to android.provider.Settings.System, returning read-only value.");
                 return System.getStringForUser(resolver, name, userHandle);
+            }
+            if (Secure.isDevOrAdbKey(name)
+                    && Secure.shouldHideSettingForCaller(
+                            resolver, Secure.SPOOF_HIDE_DEV_APPS, userHandle)) {
+                return "0";
             }
             return sNameValueCache.getStringForUser(resolver, name, userHandle);
         }
