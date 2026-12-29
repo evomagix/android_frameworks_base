@@ -56,23 +56,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.graphics.drawable.toBitmap
 import com.android.systemui.res.R
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -82,6 +88,24 @@ private const val MAX_BLUR_RADIUS_PX = 96f
 private const val SCRIM_ALPHA_DARK = 0.44f
 private const val SCRIM_ALPHA_LIGHT = 0.36f
 private const val SCRIM_ALPHA_NO_BLUR = 0.90f
+
+@Composable
+private fun rememberSafeDrawablePainter(@DrawableRes resId: Int, size: Dp = 24.dp): Painter {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val px = with(density) { size.roundToPx().coerceAtLeast(1) }
+    return remember(resId, px, config.uiMode, config.densityDpi) {
+        runCatching {
+            val drawable = context.getDrawable(resId)?.mutate()
+            if (drawable != null) {
+                BitmapPainter(drawable.toBitmap(width = px, height = px).asImageBitmap())
+            } else {
+                ColorPainter(Color.Transparent)
+            }
+        }.getOrElse { ColorPainter(Color.Transparent) }
+    }
+}
 
 @Composable
 private fun rememberExtendedBlurRadiusPx(context: Context): Int {
@@ -302,9 +326,10 @@ fun CustomExtendedBrightnessPanel(
                         )
                         Icon(
                             painter =
-                                painterResource(
+                                rememberSafeDrawablePainter(
                                     if (autoMode) R.drawable.ic_qs_brightness_auto_on
-                                    else R.drawable.ic_qs_brightness_auto_off
+                                    else R.drawable.ic_qs_brightness_auto_off,
+                                    size = 30.dp,
                                 ),
                             contentDescription = null,
                             tint = if (fraction > 0.22f) onFillColor else MaterialTheme.colorScheme.onSurface,
@@ -442,7 +467,7 @@ private fun FrostedBrightnessToggle(
                     ),
         ) {
             Icon(
-                painter = painterResource(iconRes),
+                painter = rememberSafeDrawablePainter(iconRes, size = 24.dp),
                 contentDescription = label,
                 tint = fg,
                 modifier = Modifier.size(24.dp),
