@@ -542,11 +542,42 @@ internal constructor(
         finisher: Consumer<Uri?>,
         onResult: Consumer<ImageExporter.Result>,
     ) {
+        val rawBitmap = screenshot.bitmap
+        val exportBitmap =
+            if (
+                rawBitmap != null &&
+                    android.provider.Settings.Secure.getIntForUser(
+                        context.contentResolver,
+                        "custom_screenshot_hide_statusbar",
+                        0,
+                        android.os.UserHandle.USER_CURRENT,
+                    ) == 1
+            ) {
+                val sbHeight =
+                    runCatching {
+                        context.resources.getDimensionPixelSize(
+                            com.android.internal.R.dimen.status_bar_height
+                        )
+                    }.getOrDefault(0)
+                if (sbHeight > 0 && rawBitmap.height > sbHeight + 64) {
+                    android.graphics.Bitmap.createBitmap(
+                        rawBitmap,
+                        0,
+                        sbHeight,
+                        rawBitmap.width,
+                        rawBitmap.height - sbHeight,
+                    )
+                } else {
+                    rawBitmap
+                }
+            } else {
+                rawBitmap
+            }
         val future =
             imageExporter.export(
                 bgExecutor,
                 requestId,
-                screenshot.bitmap,
+                exportBitmap,
                 screenshot.userHandle,
                 display.displayId,
                 screenshot.customSaveUri,
@@ -557,6 +588,47 @@ internal constructor(
                 try {
                     val result = future.get()
                     Log.d(TAG, "Saved screenshot: $result")
+
+                    if (result.uri != null) {
+                        val copyClip =
+                            android.provider.Settings.Secure.getIntForUser(
+                                context.contentResolver,
+                                "custom_screenshot_copy_clipboard",
+                                0,
+                                android.os.UserHandle.USER_CURRENT,
+                            ) == 1
+                        val clipOnly =
+                            android.provider.Settings.Secure.getIntForUser(
+                                context.contentResolver,
+                                "custom_screenshot_clipboard_only",
+                                0,
+                                android.os.UserHandle.USER_CURRENT,
+                            ) == 1
+                        if (copyClip || clipOnly) {
+                            runCatching {
+                                val cm =
+                                    context.getSystemService(
+                                        android.content.ClipboardManager::class.java
+                                    )
+                                cm?.setPrimaryClip(
+                                    android.content.ClipData.newUri(
+                                        context.contentResolver,
+                                        "Screenshot",
+                                        result.uri,
+                                    )
+                                )
+                            }
+                        }
+                        if (clipOnly) {
+                            val uriToDelete = result.uri
+                            bgExecutor.execute {
+                                runCatching {
+                                    Thread.sleep(60_000L)
+                                    context.contentResolver.delete(uriToDelete, null, null)
+                                }
+                            }
+                        }
+                    }
 
                     // Signifies custom save failed & saved to default folder instead
                     if (

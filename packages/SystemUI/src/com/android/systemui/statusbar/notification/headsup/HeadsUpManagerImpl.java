@@ -1409,8 +1409,18 @@ public class HeadsUpManagerImpl
             }
 
             FinishTimeUpdater finishTimeCalculator = () -> {
+                int autoDismissMs = mAutoDismissTime;
+                try {
+                    int sec = android.provider.Settings.Secure.getIntForUser(
+                            mContext.getContentResolver(), "custom_headsup_timeout_sec", 0,
+                            android.os.UserHandle.USER_CURRENT);
+                    if (sec >= 2 && sec <= 15) {
+                        autoDismissMs = sec * 1000;
+                    }
+                } catch (Throwable ignored) {
+                }
                 RemainingDuration remainingDuration =
-                        mAvalancheController.getDuration(this, mAutoDismissTime);
+                        mAvalancheController.getDuration(this, autoDismissMs);
 
                 if (remainingDuration instanceof RemainingDuration.HideImmediately) {
                     if (AvalancheReplaceHunWhenCritical.isEnabled()) {

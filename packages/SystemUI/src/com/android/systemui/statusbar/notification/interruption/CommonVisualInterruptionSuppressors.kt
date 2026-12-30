@@ -139,6 +139,7 @@ class PeekCustomSmartSuppressor(
     @Volatile private var cooldownMs: Long = 0L
     @Volatile private var blockInLandscape: Boolean = false
     @Volatile private var lessBoring: Boolean = false
+    @Volatile private var stoplistPackages: Set<String> = emptySet()
 
     override fun start() {
         val cr = context.contentResolver
@@ -164,6 +165,14 @@ class PeekCustomSmartSuppressor(
                     0,
                     UserHandle.USER_CURRENT,
                 ) == 1
+            val rawStop =
+                Settings.Secure.getStringForUser(
+                    cr,
+                    "custom_headsup_stoplist",
+                    UserHandle.USER_CURRENT,
+                ).orEmpty()
+            stoplistPackages =
+                rawStop.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         }
         val observer =
             object : ContentObserver(mainHandler) {
@@ -185,6 +194,12 @@ class PeekCustomSmartSuppressor(
         )
         cr.registerContentObserver(
             Settings.Secure.getUriFor("custom_less_boring_heads_up"),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        cr.registerContentObserver(
+            Settings.Secure.getUriFor("custom_headsup_stoplist"),
             false,
             observer,
             UserHandle.USER_ALL,
@@ -222,6 +237,11 @@ class PeekCustomSmartSuppressor(
         }
 
         if (lessBoring && !isPriorityHeadsUp(entry)) {
+            return true
+        }
+
+        val entryPkg = entry.sbn.packageName
+        if (entryPkg != null && entryPkg in stoplistPackages) {
             return true
         }
 
