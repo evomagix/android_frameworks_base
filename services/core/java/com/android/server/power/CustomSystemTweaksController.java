@@ -1,5 +1,6 @@
 package com.android.server.power;
 
+import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
@@ -18,8 +19,12 @@ import android.hardware.SensorManager;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.TetheringManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -39,7 +44,9 @@ public final class CustomSystemTweaksController {
 
     public static final String KEY_USB_LOCK = "custom_usb_block_locked";
     public static final String KEY_BT_TIMEOUT = "custom_bt_off_timeout_min";
+    public static final String KEY_WIFI_TIMEOUT = "custom_wifi_off_timeout_min";
     public static final String KEY_HOTSPOT_TIMEOUT = "custom_hotspot_off_timeout_min";
+    public static final String KEY_AUTO_REBOOT_HOURS = "custom_auto_reboot_hours";
     public static final String KEY_AGGRESSIVE_DOZE = "custom_aggressive_doze";
     public static final String KEY_LOCK_POWER_MENU = "custom_lockscreen_block_power";
     public static final String KEY_POCKET_MODE = "custom_pocket_mode";
@@ -199,6 +206,37 @@ public final class CustomSystemTweaksController {
         }
     };
 
+    private final Runnable mWifiTimeoutTask = () -> {
+        try {
+            WifiManager wm = mContext.getSystemService(WifiManager.class);
+            if (wm != null && wm.isWifiEnabled() && !isWifiConnected()) {
+                Slog.i(TAG, "Auto-disabling idle disconnected Wi-Fi");
+                wm.setWifiEnabled(false);
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Wi-Fi auto-disable failed", t);
+        }
+    };
+
+    private final AlarmManager.OnAlarmListener mAutoRebootListener = () -> {
+        try {
+            int hours = Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(), KEY_AUTO_REBOOT_HOURS, 0,
+                    UserHandle.USER_CURRENT);
+            if (hours <= 0) return;
+            KeyguardManager km = mContext.getSystemService(KeyguardManager.class);
+            if (km != null && km.isDeviceLocked() && !isInCall()) {
+                PowerManager pm = mContext.getSystemService(PowerManager.class);
+                if (pm != null) {
+                    Slog.i(TAG, "Auto-Reboot BFU triggered after " + hours + "h locked");
+                    pm.reboot("auto_reboot_bfu");
+                }
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Auto-Reboot BFU failed", t);
+        }
+    };
+
     private final Runnable mHotspotTimeoutTask;
 
     public CustomSystemTweaksController(Context context) {
@@ -229,11 +267,16 @@ public final class CustomSystemTweaksController {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 scheduleBtTimeout();
+                scheduleWifiTimeout();
+                updateAutoRebootAlarm();
                 updateFlipToDndRegistration();
             }
         };
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_BT_TIMEOUT), false, observer, UserHandle.USER_ALL);
+        cr.registerContentObserver(Settings.Secure.getUriFor(KEY_WIFI_TIMEOUT), false, observer, UserHandle.USER_ALL);
+        cr.registerContentObserver(Settings.Secure.getUriFor(KEY_AUTO_REBOOT_HOURS), false, observer, UserHandle.USER_ALL);
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_FLIP_TO_DND), false, observer, UserHandle.USER_ALL);
+        scheduleWifiTimeout();
         updateFlipToDndRegistration();
 
         mClipboardManager = mContext.getSystemService(ClipboardManager.class);
@@ -255,6 +298,8 @@ public final class CustomSystemTweaksController {
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         filter.addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED);
+        filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
+        filter.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
         filter.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");
         filter.addAction("android.media.VOLUME_CHANGED_ACTION");
         filter.addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
@@ -280,6 +325,10 @@ public final class CustomSystemTweaksController {
                     case BluetoothAdapter.ACTION_STATE_CHANGED:
                     case BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED:
                         scheduleBtTimeout();
+                        break;
+                    case WifiManager.WIFI_STATE_CHANGED_ACTION:
+                    case WifiManager.NETWORK_STATE_CHANGED_ACTION:
+                        scheduleWifiTimeout();
                         break;
                     case "android.net.wifi.WIFI_AP_STATE_CHANGED":
                         scheduleHotspotTimeout();
@@ -421,9 +470,13 @@ public final class CustomSystemTweaksController {
                 }
             }, 15_000L);
         }
+
+        // 3. Auto-Reboot BFU al quedar bloqueado por inactividad
+        scheduleAutoRebootAlarm();
     }
 
     private void handleUnlock() {
+        cancelAutoRebootAlarm();
         ContentResolver cr = mContext.getContentResolver();
         if (Settings.Secure.getIntForUser(cr, KEY_USB_LOCK, 0, UserHandle.USER_CURRENT) == 1) {
             try {
@@ -460,6 +513,60 @@ public final class CustomSystemTweaksController {
         if (adapter != null && adapter.isEnabled()
                 && adapter.getConnectionState() == BluetoothAdapter.STATE_DISCONNECTED) {
             mHandler.postDelayed(mBtTimeoutTask, mins * 60_000L);
+        }
+    }
+
+    private boolean isWifiConnected() {
+        try {
+            ConnectivityManager cm = mContext.getSystemService(ConnectivityManager.class);
+            if (cm == null) return false;
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void scheduleWifiTimeout() {
+        mHandler.removeCallbacks(mWifiTimeoutTask);
+        int mins = Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), KEY_WIFI_TIMEOUT, 0, UserHandle.USER_CURRENT);
+        if (mins <= 0) return;
+
+        WifiManager wm = mContext.getSystemService(WifiManager.class);
+        if (wm != null && wm.isWifiEnabled() && !isWifiConnected()) {
+            mHandler.postDelayed(mWifiTimeoutTask, mins * 60_000L);
+        }
+    }
+
+    private void updateAutoRebootAlarm() {
+        KeyguardManager km = mContext.getSystemService(KeyguardManager.class);
+        if (km != null && km.isDeviceLocked()) {
+            scheduleAutoRebootAlarm();
+        } else {
+            cancelAutoRebootAlarm();
+        }
+    }
+
+    private void scheduleAutoRebootAlarm() {
+        cancelAutoRebootAlarm();
+        int hours = Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), KEY_AUTO_REBOOT_HOURS, 0, UserHandle.USER_CURRENT);
+        if (hours <= 0) return;
+        AlarmManager am = mContext.getSystemService(AlarmManager.class);
+        if (am != null) {
+            long triggerAt = SystemClock.elapsedRealtime() + (hours * 3_600_000L);
+            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt,
+                    "CustomAutoRebootBFU", mHandler::post, mAutoRebootListener);
+        }
+    }
+
+    private void cancelAutoRebootAlarm() {
+        AlarmManager am = mContext.getSystemService(AlarmManager.class);
+        if (am != null) {
+            am.cancel(mAutoRebootListener);
         }
     }
 
