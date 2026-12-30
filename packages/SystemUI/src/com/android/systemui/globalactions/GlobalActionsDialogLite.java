@@ -680,10 +680,19 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         WindowManager.LayoutParams attrs = dialog.getWindow().getAttributes();
         attrs.setTitle("GlobalActionsDialogLite");
         attrs.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-        if (isVolumeAndPowerBlurEnabled() && mTranslucentPowerMenu) {
-            attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-            attrs.setBlurBehindRadius(mContext.getResources().getDimensionPixelSize(
-                    com.android.systemui.res.R.dimen.global_actions_blur_radius));
+        if (isVolumeAndPowerBlurEnabled()) {
+            int blurPct = android.provider.Settings.System.getIntForUser(
+                    mContext.getContentResolver(), "custom_qs_blur_intensity", 100,
+                    android.os.UserHandle.USER_CURRENT);
+            int baseRadius = Math.max(
+                    mContext.getResources().getDimensionPixelSize(
+                            com.android.systemui.res.R.dimen.global_actions_blur_radius),
+                    76);
+            int scaledRadius = Math.max(0, Math.min(180, Math.round(baseRadius * (blurPct / 100f))));
+            if (scaledRadius > 0) {
+                attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                attrs.setBlurBehindRadius(scaledRadius);
+            }
         }
         dialog.getWindow().setAttributes(attrs);
         // Don't acquire soft keyboard focus, to avoid destroying state when capturing bugreports
@@ -3140,6 +3149,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
             mGlobalActionsLayout =
                     dialog.findViewById(com.android.systemui.res.R.id.global_actions_view);
+            applyLiquidGlassPowerMenuStyle(dialog, mGlobalActionsLayout);
             mGlobalActionsLayout.setListViewAccessibilityDelegate(new View.AccessibilityDelegate() {
                 @Override
                 public boolean dispatchPopulateAccessibilityEvent(
@@ -3193,6 +3203,43 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 mLockPatternUtils.requireCredentialEntry(user);
                 showSmartLockDisabledMessage(dialog.getContext(), container);
             }
+        }
+
+        private void applyLiquidGlassPowerMenuStyle(
+                @NonNull SystemUIDialog dialog, @Nullable View layout) {
+            if (layout == null) return;
+            Context ctx = dialog.getContext();
+            boolean isDark = (ctx.getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            float density = ctx.getResources().getDisplayMetrics().density;
+            View listView = layout.findViewById(android.R.id.list);
+            if (listView != null) {
+                int baseSurface = ctx.getColor(
+                        com.android.systemui.res.R.color.materialColorSurfaceContainerLow);
+                int glassAlpha = isDark ? 176 : 204;
+                int glassBg = (baseSurface & 0x00FFFFFF) | (glassAlpha << 24);
+                int rimColor = isDark ? 0x38FFFFFF : 0x88FFFFFF;
+                android.graphics.drawable.GradientDrawable bg =
+                        new android.graphics.drawable.GradientDrawable();
+                bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                bg.setCornerRadius(32f * density);
+                bg.setColor(glassBg);
+                bg.setStroke(Math.max(1, Math.round(1.25f * density)), rimColor);
+                listView.setBackground(bg);
+                listView.setClipToOutline(true);
+            }
+            // Smooth spring-in entrance animation
+            layout.setAlpha(0f);
+            layout.setScaleX(0.92f);
+            layout.setScaleY(0.92f);
+            layout.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(240L)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f))
+                    .start();
         }
 
         private void fixNavBarClipping(@NonNull SystemUIDialog dialog) {

@@ -537,18 +537,40 @@ constructor(
     }
 
     private fun updateColors() {
+        val fgColor = getFgColor()
         clock.setTextAppearance(R.style.TextAppearance_QS_Status)
+        clock.typeface = android.graphics.Typeface.create(
+            clock.typeface, android.graphics.Typeface.BOLD
+        )
+        clock.letterSpacing = -0.02f
         date.setTextAppearance(R.style.TextAppearance_QS_Status)
+        date.alpha = 0.88f
         dataUsageView?.apply {
             setTextAppearance(R.style.TextAppearance_QS_Status)
-            setTextColor(getFgColor())
+            setTextColor(fgColor)
+            styleEditorialDataPill(this, fgColor)
         }
         mShadeCarrierGroup.updateTextAppearanceAndTint(
             R.style.TextAppearance_QS_Status,
-            getFgColor(),
+            fgColor,
             getBgColor(),
         )
-        iconManager.setTint(getFgColor(), getBgColor())
+        iconManager.setTint(fgColor, getBgColor())
+    }
+
+    private fun styleEditorialDataPill(tv: TextView, fgColor: Int) {
+        val d = context.resources.displayMetrics.density
+        val padH = (8f * d).toInt()
+        val padV = (2f * d).toInt()
+        tv.setPaddingRelative(padH, padV, padH, padV)
+        tv.textSize = 11.5f
+        val bg = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 99f * d
+            setColor((fgColor and 0x00FFFFFF) or (0x1F shl 24))
+            setStroke((1f * d).toInt().coerceAtLeast(1), (fgColor and 0x00FFFFFF) or (0x33 shl 24))
+        }
+        tv.background = bg
     }
 
     private fun updateCarrierGroupPadding() {
@@ -766,6 +788,7 @@ constructor(
         tv.apply {
             setTextAppearance(R.style.TextAppearance_QS_Status)
             setTextColor(fgColor)
+            styleEditorialDataPill(this, fgColor)
             visibility = View.GONE
             setOnClickListener {
                 activityStarter.postStartActivityDismissingKeyguard(
@@ -795,7 +818,7 @@ constructor(
                 val label = queryTodayDataUsageLabel(appCtx)
                 header.post {
                     if (showHeaderDataUsage && label != null) {
-                        tv.text = if (showHeaderDate) "· $label" else label
+                        tv.text = label
                     } else {
                         tv.text = ""
                     }

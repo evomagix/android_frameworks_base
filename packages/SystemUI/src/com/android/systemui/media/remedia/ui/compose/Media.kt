@@ -33,7 +33,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -796,6 +798,15 @@ private fun ContentScope.CardForegroundContent(
                     modifier = Modifier.weight(1f).padding(end = 8.dp).animateContentSize(),
                 )
 
+                val isMediaPlaying =
+                    viewModel.playPauseAction?.state is MediaSessionState.Playing
+                AnimatedVisibility(visible = isMediaPlaying) {
+                    LiveMiniEqualizer(
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(end = 10.dp),
+                    )
+                }
+
                 if (viewModel.actionButtonLayout == MediaCardActionButtonLayout.WithPlayPause) {
                     AnimatedVisibility(visible = viewModel.playPauseAction != null) {
                         PlayPauseAction(
@@ -851,6 +862,15 @@ private fun ContentScope.CardForegroundContent(
                     color = Color.White,
                     modifier = Modifier.weight(1f).padding(end = 8.dp).animateContentSize(),
                 )
+
+                val isMediaPlayingCompact =
+                    viewModel.playPauseAction?.state is MediaSessionState.Playing
+                AnimatedVisibility(visible = isMediaPlayingCompact) {
+                    LiveMiniEqualizer(
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                }
 
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     val areActionsVisible =
@@ -1002,7 +1022,16 @@ private fun CardBackground(
 
     val cardModifier =
         if (frostedGlass) {
-            modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(32.dp))
+            modifier.border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.08f),
+                    )
+                ),
+                shape = RoundedCornerShape(32.dp),
+            )
         } else {
             modifier
         }
@@ -1013,8 +1042,9 @@ private fun CardBackground(
         if (backgroundImage != null) {
             // Loaded art.
             val gradientBaseColor = colorScheme.background
-            val startAlpha = if (frostedGlass) 0.42f else 0.65f
-            val endAlpha = if (frostedGlass) 0.62f else 0.75f
+            val haloAccent = colorScheme.primary
+            val startAlpha = if (frostedGlass) 0.38f else 0.65f
+            val endAlpha = if (frostedGlass) 0.60f else 0.75f
             Image(
                 bitmap = backgroundImage,
                 contentDescription = null,
@@ -1022,7 +1052,7 @@ private fun CardBackground(
                 modifier =
                     Modifier.fillMaxSize()
                         .thenIf(frostedGlass) {
-                            Modifier.blur(20.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                            Modifier.blur(22.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
                         }
                         .drawWithCache {
                             val overlay =
@@ -1036,15 +1066,91 @@ private fun CardBackground(
                                 } else {
                                     null
                                 }
+                            val ambientHaloTop =
+                                if (frostedGlass) {
+                                    Brush.radialGradient(
+                                        0f to haloAccent.copy(alpha = 0.30f),
+                                        1f to Color.Transparent,
+                                        center = Offset(size.width * 0.18f, size.height * 0.16f),
+                                        radius = max(size.width, size.height) * 0.62f,
+                                    )
+                                } else null
+                            val ambientHaloBottom =
+                                if (frostedGlass) {
+                                    Brush.radialGradient(
+                                        0f to haloAccent.copy(alpha = 0.22f),
+                                        1f to Color.Transparent,
+                                        center = Offset(size.width * 0.86f, size.height * 0.88f),
+                                        radius = max(size.width, size.height) * 0.54f,
+                                    )
+                                } else null
                             onDrawWithContent {
                                 drawContent()
                                 if (overlay != null) drawRect(brush = overlay)
+                                if (ambientHaloTop != null) drawRect(brush = ambientHaloTop)
+                                if (ambientHaloBottom != null) drawRect(brush = ambientHaloBottom)
                             }
                         },
             )
         } else {
             // Placeholder.
             Box(Modifier.background(colorScheme.background).fillMaxSize())
+        }
+    }
+}
+
+/** Smooth 3-bar live animated equalizer displayed while media is actively playing. */
+@Composable
+private fun LiveMiniEqualizer(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val transition =
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "media_eq")
+    val bar1 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1.0f,
+        animationSpec =
+            androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(durationMillis = 420),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+        label = "eq1",
+    )
+    val bar2 by transition.animateFloat(
+        initialValue = 0.95f,
+        targetValue = 0.30f,
+        animationSpec =
+            androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(durationMillis = 520),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+        label = "eq2",
+    )
+    val bar3 by transition.animateFloat(
+        initialValue = 0.40f,
+        targetValue = 0.90f,
+        animationSpec =
+            androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(durationMillis = 360),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+        label = "eq3",
+    )
+    androidx.compose.foundation.Canvas(modifier = modifier.size(width = 16.dp, height = 16.dp)) {
+        val bars = floatArrayOf(bar1, bar2, bar3)
+        val barWidth = 3.dp.toPx()
+        val gap = (size.width - barWidth * 3f) / 2f
+        val corner = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f, barWidth / 2f)
+        for (i in bars.indices) {
+            val h = (size.height * bars[i]).coerceAtLeast(barWidth)
+            val x = i * (barWidth + gap)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, size.height - h),
+                size = androidx.compose.ui.geometry.Size(barWidth, h),
+                cornerRadius = corner,
+            )
         }
     }
 }
