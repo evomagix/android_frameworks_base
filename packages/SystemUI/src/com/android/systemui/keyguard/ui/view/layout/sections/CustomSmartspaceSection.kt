@@ -52,7 +52,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.omnirom.omnijaws.client.OmniJawsClient
@@ -322,7 +321,7 @@ constructor(
 
         dozeJob?.cancel()
         dozeJob = scope.launch(Dispatchers.Main.immediate) {
-            dynamicBar.isDozing.distinctUntilChanged().collect { dozing ->
+            dynamicBar.isDozing.collect { dozing ->
                 val alpha = if (dozing) 0.85f else 1f
                 rootView?.alpha = alpha
                 if (!dozing) {
