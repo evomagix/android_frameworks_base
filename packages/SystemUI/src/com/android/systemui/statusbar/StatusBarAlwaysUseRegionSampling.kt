@@ -37,7 +37,7 @@ object StatusBarAlwaysUseRegionSampling {
     /** Is the refactor enabled */
     @JvmStatic
     inline val isEnabled
-        get() = Flags.statusBarAlwaysUseRegionSampling()
+        get() = true
 
     /** Returns true if any kind of region sampling is enabled. */
     inline val isAnyRegionSamplingEnabled

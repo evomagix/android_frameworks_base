@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 MistOS
+ * Copyright (C) 2026 MistOS & CustomOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,44 +21,61 @@ import android.content.Context
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Base64
 import android.util.Log
+import com.android.settingslib.widget.theme.R
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
 /**
  * Holds the user's custom "switch on" icon for the current process.
  *
- * Mistify keeps the chosen icon as a small PNG in /sdcard/MistOS/SwitchThumbIcon and stores its
- * path plus an enabled flag in secure settings. Because everything lives in settings and on disk,
- * each process (Settings, SystemUI, ...) simply reloads it on start, so the icon survives a reboot
- * or a SystemUI restart, and live-updates when the user picks a different one.
+ * Supports:
+ * 1. Direct file read from /sdcard/CustomOS/SwitchThumbIcon (system apps)
+ * 2. Base64 PNG stored in Settings.Secure (`mist_switch_thumb_icon_data`) so apps without
+ *    external storage permissions (Launcher3, SystemUI, Updater, etc.) render custom icons too
+ * 3. Built-in monochrome preset rendering when a preset path is set and neither file nor base64
+ *    is accessible yet.
  */
 internal object SwitchThumbIconStore {
 
     const val SETTING_ENABLED = "mist_switch_thumb_icon_enabled"
     const val SETTING_PATH = "mist_switch_thumb_icon_path"
+    const val SETTING_DATA = "mist_switch_thumb_icon_data"
 
-    // Must match the directory Mistify writes to; anything outside of it is ignored.
     private const val ICON_DIR = "CustomOS/SwitchThumbIcon"
     private const val LEGACY_ICON_DIR = "MistOS/SwitchThumbIcon"
     private const val MAX_ICON_SIZE_PX = 256
+    private const val PRESET_SIZE_PX = 128
     private const val TAG = "SwitchThumbIconStore"
 
-    /** The decoded icon, or null when the feature is off or the file is unavailable. */
+    /** The decoded icon, or null when the feature is off or unavailable. */
     @Volatile
     var icon: Bitmap? = null
+        private set
+
+    /** True when [icon] is a white monochrome preset glyph that should follow switch thumb tint. */
+    @Volatile
+    var isPreset: Boolean = false
         private set
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor by lazy { Executors.newSingleThreadExecutor() }
     private val drawables = ArrayList<WeakReference<SwitchThumbIconDrawable>>()
 
+    private var appContext: Context? = null
     private var resolver: ContentResolver? = null
     private var observer: ContentObserver? = null
 
@@ -70,12 +87,15 @@ internal object SwitchThumbIconStore {
     @Synchronized
     fun ensureStarted() {
         if (resolver != null) return
-        val cr = currentApplication()?.contentResolver ?: return
+        val ctx = currentApplication() ?: return
+        val cr = ctx.contentResolver ?: return
         val obs = object : ContentObserver(mainHandler) {
             override fun onChange(selfChange: Boolean) = reload()
         }
         cr.registerContentObserver(Settings.Secure.getUriFor(SETTING_ENABLED), false, obs)
         cr.registerContentObserver(Settings.Secure.getUriFor(SETTING_PATH), false, obs)
+        cr.registerContentObserver(Settings.Secure.getUriFor(SETTING_DATA), false, obs)
+        appContext = ctx
         resolver = cr
         observer = obs
         reload()
@@ -83,27 +103,60 @@ internal object SwitchThumbIconStore {
 
     private fun reload() {
         val cr = resolver ?: return
-        // Single thread executor: results are posted back in the order they were requested.
+        val ctx = appContext
         executor.execute {
-            val bitmap = loadIcon(cr)
+            val (bitmap, preset) = loadIcon(ctx, cr)
             mainHandler.post {
                 icon = bitmap
+                isPreset = preset
                 notifyChanged()
             }
         }
     }
 
-    private fun loadIcon(cr: ContentResolver): Bitmap? {
+    private fun loadIcon(ctx: Context?, cr: ContentResolver): Pair<Bitmap?, Boolean> {
         try {
-            if (Settings.Secure.getInt(cr, SETTING_ENABLED, 0) == 0) return null
+            if (Settings.Secure.getInt(cr, SETTING_ENABLED, 0) == 0) return null to false
             val path = Settings.Secure.getString(cr, SETTING_PATH)
-            if (path.isNullOrBlank()) return null
+            val fileName = path?.substringAfterLast('/') ?: ""
+            val preset = fileName.startsWith("preset_")
 
+            // 1) Try built-in preset renderer first for known presets: zero I/O, zero permission
+            //    issues, and works immediately in Launcher3, LineageParts, Settings, and SystemUI.
+            if (preset) {
+                val presetId = fileName.removePrefix("preset_").removeSuffix(".png")
+                renderBuiltinPreset(ctx, presetId)?.let { return it to true }
+            }
+
+            // 2) Try direct file read from allowed CustomOS/MistOS directory.
+            if (!path.isNullOrBlank()) {
+                decodeAllowedFile(path)?.let { return it to preset }
+            }
+
+            // 3) Fallback to base64-encoded PNG stored in Settings.Secure (no storage permission).
+            val b64 = Settings.Secure.getString(cr, SETTING_DATA)
+            if (!b64.isNullOrBlank()) {
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    if (bmp != null) return bmp to preset
+                }
+            }
+            return null to false
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to load custom switch icon", e)
+            return null to false
+        }
+    }
+
+    private fun decodeAllowedFile(path: String): Bitmap? {
+        return try {
             val file = File(path).canonicalFile
             val root = File(Environment.getExternalStorageDirectory(), ICON_DIR).canonicalFile
             val legacyRoot = File(Environment.getExternalStorageDirectory(), LEGACY_ICON_DIR).canonicalFile
-            if ((file.parentFile != root && file.parentFile != legacyRoot) || !file.isFile) return null
-
+            if ((file.parentFile != root && file.parentFile != legacyRoot) || !file.isFile || !file.canRead()) {
+                return null
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, bounds)
             val longest = max(bounds.outWidth, bounds.outHeight)
@@ -111,14 +164,88 @@ internal object SwitchThumbIconStore {
 
             var sample = 1
             while (longest / (sample * 2) >= MAX_ICON_SIZE_PX) sample *= 2
-            return BitmapFactory.decodeFile(
+            BitmapFactory.decodeFile(
                 file.path,
                 BitmapFactory.Options().apply { inSampleSize = sample },
             )
-        } catch (e: Exception) {
-            // Missing or unreadable (e.g. storage still locked): keep the default icon.
-            Log.w(TAG, "Unable to load custom switch icon", e)
-            return null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun renderBuiltinPreset(ctx: Context?, presetId: String): Bitmap? {
+        val size = PRESET_SIZE_PX
+        return try {
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            when (presetId) {
+                "customos" -> {
+                    val d = ctx?.getDrawable(R.drawable.settingslib_custom_switch_logo)?.mutate()
+                    if (d == null) {
+                        bmp.recycle()
+                        return null
+                    }
+                    d.setTint(Color.WHITE)
+                    d.setBounds(14, 14, size - 14, size - 14)
+                    d.draw(canvas)
+                }
+                "star" -> {
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        style = Paint.Style.FILL
+                    }
+                    val path = Path()
+                    val cx = size / 2f
+                    val cy = size / 2f
+                    for (i in 0 until 10) {
+                        val r = if (i % 2 == 0) 48f else 22f
+                        val a = Math.toRadians(i * 36.0 - 90.0)
+                        val x = cx + (r * cos(a)).toFloat()
+                        val y = cy + (r * sin(a)).toFloat()
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    path.close()
+                    canvas.drawPath(path, p)
+                }
+                "bolt" -> {
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        style = Paint.Style.FILL
+                    }
+                    val path = Path().apply {
+                        moveTo(74f, 14f)
+                        lineTo(30f, 70f)
+                        lineTo(60f, 70f)
+                        lineTo(52f, 114f)
+                        lineTo(98f, 56f)
+                        lineTo(68f, 56f)
+                        close()
+                    }
+                    canvas.drawPath(path, p)
+                }
+                "heart" -> {
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        style = Paint.Style.FILL
+                    }
+                    val path = Path().apply {
+                        moveTo(64f, 106f)
+                        cubicTo(20f, 74f, 14f, 44f, 34f, 28f)
+                        cubicTo(48f, 18f, 60f, 28f, 64f, 38f)
+                        cubicTo(68f, 28f, 80f, 18f, 94f, 28f)
+                        cubicTo(114f, 44f, 108f, 74f, 64f, 106f)
+                        close()
+                    }
+                    canvas.drawPath(path, p)
+                }
+                else -> {
+                    bmp.recycle()
+                    return null
+                }
+            }
+            bmp
+        } catch (_: Exception) {
+            null
         }
     }
 

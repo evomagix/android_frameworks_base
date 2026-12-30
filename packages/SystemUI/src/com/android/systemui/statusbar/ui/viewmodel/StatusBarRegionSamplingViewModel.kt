@@ -244,7 +244,9 @@ constructor(
             // Unused, only for identification in testing
             purpose: RegionSamplingHelperFactory.Purpose,
         ): RegionSamplingHelper {
-            StatusBarRegionSampling.expectInNewMode()
+            if (!com.android.systemui.statusbar.StatusBarAlwaysUseRegionSampling.isAnyRegionSamplingEnabled) {
+                StatusBarRegionSampling.expectInNewMode()
+            }
             return RegionSamplingHelper(view, callback, mainExecutor, backgroundExecutor)
         }
     }
@@ -329,7 +331,12 @@ constructor(
      */
     private fun getSamplingBounds(containerView: View, iconView: View): Rect {
         val result = containerView.boundsOnScreen
-        result.top = iconView.boundsOnScreen.bottom
+        if (iconView.visibility == View.VISIBLE) {
+            val iconBottom = iconView.boundsOnScreen.bottom
+            if (iconBottom > result.top && iconBottom < result.bottom) {
+                result.top = iconBottom
+            }
+        }
         return result
     }
 

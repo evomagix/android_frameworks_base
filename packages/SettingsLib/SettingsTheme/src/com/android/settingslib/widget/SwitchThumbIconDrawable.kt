@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 MistOS
+ * Copyright (C) 2026 MistOS & CustomOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,6 +27,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -39,9 +40,10 @@ import kotlin.math.min
 /**
  * The icon shown inside a switch thumb while the switch is ON.
  *
- * Without a custom icon it simply draws the stock check mark, tinted by the switch like before.
- * When the user picked a custom icon in Mistify (Settings > Themes) it draws that image instead,
- * untinted and clipped to a circle. The OFF icon is a separate selector item and is never touched.
+ * Without a custom icon it draws the stock check mark, tinted by the switch.
+ * When a monochrome CustomOS preset is active, it follows the switch thumb icon tint so it stays
+ * high-contrast in both Light and Dark themes. When a user-picked custom image is active, it draws
+ * untinted and clipped to a circle.
  */
 class SwitchThumbIconDrawable : Drawable() {
 
@@ -54,6 +56,9 @@ class SwitchThumbIconDrawable : Drawable() {
     private var shaderBitmap: Bitmap? = null
     private var baseAlpha = 255
     private var isEnabledState = true
+    private var tintList: ColorStateList? = null
+    private var tintMode: PorterDuff.Mode = PorterDuff.Mode.SRC_IN
+    private var customColorFilter: ColorFilter? = null
 
     // Set only for previews, which show a given icon regardless of what is saved in settings.
     private var isPreview = false
@@ -90,8 +95,9 @@ class SwitchThumbIconDrawable : Drawable() {
             shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             shaderBitmap = bitmap
         }
-        // The icon slot is small, so let a custom image fill a little more of the thumb.
-        val radius = min(bounds.width(), bounds.height()) * CUSTOM_ICON_SCALE / 2f
+        val isPreset = !isPreview && SwitchThumbIconStore.isPreset
+        val scale = if (isPreset) PRESET_ICON_SCALE else CUSTOM_ICON_SCALE
+        val radius = min(bounds.width(), bounds.height()) * scale / 2f
         dest.set(
             bounds.exactCenterX() - radius,
             bounds.exactCenterY() - radius,
@@ -106,6 +112,12 @@ class SwitchThumbIconDrawable : Drawable() {
         shader?.setLocalMatrix(matrix)
 
         paint.shader = shader
+        paint.colorFilter = if (isPreset) {
+            val tint = tintList?.getColorForState(state, tintList!!.defaultColor)
+            if (tint != null) PorterDuffColorFilter(tint, tintMode) else customColorFilter
+        } else {
+            null
+        }
         paint.alpha = if (isEnabledState) baseAlpha else (baseAlpha * DISABLED_ALPHA).toInt()
         canvas.drawCircle(dest.centerX(), dest.centerY(), radius, paint)
     }
@@ -117,7 +129,8 @@ class SwitchThumbIconDrawable : Drawable() {
         val changed = enabled != isEnabledState
         isEnabledState = enabled
         val iconChanged = checkIcon?.setState(state) ?: false
-        return changed || iconChanged
+        val tintChanged = tintList != null && SwitchThumbIconStore.isPreset
+        return changed || iconChanged || tintChanged
     }
 
     override fun onBoundsChange(bounds: Rect) {
@@ -130,17 +143,22 @@ class SwitchThumbIconDrawable : Drawable() {
         invalidateSelf()
     }
 
-    // The switch tints its icon; only the stock check mark should follow that, never a picture.
     override fun setTintList(tint: ColorStateList?) {
+        tintList = tint
         checkIcon?.setTintList(tint)
+        invalidateSelf()
     }
 
     override fun setTintMode(tintMode: PorterDuff.Mode?) {
-        checkIcon?.setTintMode(tintMode ?: PorterDuff.Mode.SRC_IN)
+        this.tintMode = tintMode ?: PorterDuff.Mode.SRC_IN
+        checkIcon?.setTintMode(this.tintMode)
+        invalidateSelf()
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
+        customColorFilter = colorFilter
         checkIcon?.colorFilter = colorFilter
+        invalidateSelf()
     }
 
     override fun getIntrinsicWidth(): Int = checkIcon?.intrinsicWidth ?: -1
@@ -152,21 +170,33 @@ class SwitchThumbIconDrawable : Drawable() {
 
     // Without a constant state the selector that holds this drawable shares ONE instance between all
     // switches, so the icon gets drawn with another switch's bounds. Every switch needs its own copy.
-    override fun getConstantState(): Drawable.ConstantState = State(checkIcon?.constantState)
+    override fun getConstantState(): Drawable.ConstantState =
+        State(checkIcon?.constantState, tintList, tintMode)
 
-    private class State(private val checkState: Drawable.ConstantState?) : Drawable.ConstantState() {
+    private class State(
+        private val checkState: Drawable.ConstantState?,
+        private val tintList: ColorStateList?,
+        private val tintMode: PorterDuff.Mode,
+    ) : Drawable.ConstantState() {
         override fun newDrawable(): Drawable = newDrawable(null)
 
         override fun newDrawable(res: Resources?): Drawable =
             SwitchThumbIconDrawable().apply {
                 // mutate() so tinting this copy does not tint the shared check mark.
                 checkIcon = checkState?.newDrawable(res)?.mutate()
+                this.tintList = this@State.tintList
+                this.tintMode = this@State.tintMode
+                if (this.tintList != null) {
+                    checkIcon?.setTintList(this.tintList)
+                    checkIcon?.setTintMode(this.tintMode)
+                }
             }
 
         override fun getChangingConfigurations(): Int = 0
     }
 
     companion object {
+        private const val PRESET_ICON_SCALE = 1.05f
         private const val CUSTOM_ICON_SCALE = 1.25f
         private const val DISABLED_ALPHA = 0.38f
 
