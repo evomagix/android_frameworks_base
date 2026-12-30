@@ -539,7 +539,9 @@ public final class PlayIntegritySpoofService {
             final int slash = colon < 0 ? -1 : fingerprint.indexOf('/', colon + 1);
             if (slash > colon + 1) {
                 final String release = fingerprint.substring(colon + 1, slash);
-                if (!"CANARY".equalsIgnoreCase(release)) return release;
+                if (!"CANARY".equalsIgnoreCase(release) && !"DEV".equalsIgnoreCase(release)) {
+                    return release;
+                }
             }
         }
         final String own = Build.VERSION.RELEASE;
@@ -632,7 +634,8 @@ public final class PlayIntegritySpoofService {
                 for (Map.Entry<String, String> entry : mBuildFields.entrySet()) {
                     spoofField(entry.getKey(), entry.getValue(), "PS");
                 }
-            } else if (mSpoofVendingSdk) {
+            }
+            if (mSpoofVendingSdk) {
                 spoofSdkInt();
             }
             return;
@@ -1000,6 +1003,35 @@ public final class PlayIntegritySpoofService {
         }
     }
 
+    public boolean isSpoofVendingSdkEnabled() {
+        ensureLoaded();
+        return mSpoofVendingSdk && mConfigLoaded;
+    }
+
+    public void spoofVendingProperties() {
+        if (!mConfigLoaded || !mSpoofVendingSdk || mPropsSpoofed) return;
+        try {
+            Map<String, String> props = new HashMap<>();
+            props.put("ro.build.version.sdk", "32");
+            props.put("ro.board.first_api_level", "32");
+            props.put("ro.product.first_api_level", "32");
+            String[] keys = new String[props.size()];
+            String[] values = new String[props.size()];
+            int idx = 0;
+            for (Map.Entry<String, String> entry : props.entrySet()) {
+                keys[idx] = entry.getKey();
+                values[idx] = entry.getValue();
+                idx++;
+            }
+            if (nativeSpoofProperties(keys, values, mDebug || mVerboseLogs > 0)) {
+                mPropsSpoofed = true;
+                Log.i(TAG, "Vending native SDK property virtualization active (SDK 32)");
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to run spoofVendingProperties", t);
+        }
+    }
+
     private void spoofSdkInt() {
         try {
             Field field = Build.VERSION.class.getDeclaredField("SDK_INT");
@@ -1010,6 +1042,14 @@ public final class PlayIntegritySpoofService {
             if (oldValue != targetSdk) {
                 setStaticField(field, targetSdk);
                 Log.d(TAG + "/Java:PS", "[SDK_INT]: " + oldValue + " -> " + targetSdk);
+            }
+            if (hasField(Build.VERSION.class, "SDK")) {
+                Field sdkStr = Build.VERSION.class.getDeclaredField("SDK");
+                setStaticField(sdkStr, String.valueOf(targetSdk));
+            }
+            if (hasField(Build.VERSION.class, "SDK_INT_FULL")) {
+                Field fullField = Build.VERSION.class.getDeclaredField("SDK_INT_FULL");
+                setStaticField(fullField, targetSdk * 100000);
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to spoof SDK_INT: " + e);

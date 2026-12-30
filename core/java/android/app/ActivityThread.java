@@ -8207,6 +8207,10 @@ public final class ActivityThread extends ClientTransactionHandler
             PlayIntegritySpoofService pifService = PlayIntegritySpoofService.getInstance();
             if (pifService.shouldSpoof(data.processName)) {
                 pifService.spoofBuildFields(data.processName);
+                if (pifService.isVending(data.processName)
+                        && pifService.isSpoofVendingSdkEnabled()) {
+                    pifService.spoofVendingProperties();
+                }
                 if (pifService.isDroidGuard(data.processName)) {
                     pifService.spoofProperties();
                     if (pifService.isSpoofProviderEnabled()) {
