@@ -992,13 +992,47 @@ public final class NotificationAttentionHelper {
         }
     }
 
+    private VibrationEffect resolveCustomHapticRemix(String pkg, VibrationEffect fallback) {
+        if (pkg == null || pkg.isEmpty()) return fallback;
+        try {
+            final String raw = Settings.Secure.getStringForUser(
+                    mContext.getContentResolver(), "custom_haptic_remix_apps",
+                    UserHandle.USER_CURRENT);
+            if (raw == null || raw.isEmpty()) return fallback;
+            int patternId = 0;
+            for (String entry : raw.split(",")) {
+                final int eq = entry.indexOf('=');
+                if (eq > 0 && entry.substring(0, eq).trim().equals(pkg)) {
+                    patternId = Integer.parseInt(entry.substring(eq + 1).trim());
+                    break;
+                }
+            }
+            if (patternId <= 0) return fallback;
+            final long[] timings;
+            switch (patternId) {
+                case 1: timings = new long[]{0, 35, 70, 35}; break; // Crisp double tap
+                case 2: timings = new long[]{0, 50, 90, 90, 240, 50, 90, 90}; break; // Heartbeat
+                case 3: timings = new long[]{0, 25, 55, 25, 55, 25}; break; // Triple pulse
+                case 4: timings = new long[]{0, 220, 120, 140}; break; // Long alert
+                case 5: timings = new long[]{0, 40, 60, 40, 60, 130, 80, 40, 60, 40}; break; // Morse
+                case 6: timings = new long[]{0, 18}; break; // Micro tick
+                default: return fallback;
+            }
+            return VibrationEffect.createWaveform(timings, -1);
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
     private void vibrate(NotificationRecord record, VibrationEffect effect, boolean delayed) {
         // We need to vibrate as "android" so we can breakthrough DND. VibratorManagerService
         // doesn't have a concept of vibrating on an app's behalf, so add the app information
         // to the reason so we can still debug from bugreports
-        String reason = "Notification (" + record.getSbn().getOpPkg() + " "
+        final String pkg = record.getSbn().getOpPkg();
+        final VibrationEffect finalEffect = resolveCustomHapticRemix(pkg, effect);
+        String reason = "Notification (" + pkg + " "
                 + record.getSbn().getUid() + ") " + (delayed ? "(Delayed)" : "");
-        mVibratorHelper.vibrate(effect, record.getAudioAttributes(), reason);
+        mVibratorHelper.vibrate(finalEffect, record.getAudioAttributes(), reason);
         if (com.android.server.notification.Flags.notificationVibrationInSoundUri()) {
             mVibrationStatsWriter.logCustomVibrationPatternEventIfNeeded(
                     VibrationStatsWriter.VIBRATION_PATTERN_PLAYED,
