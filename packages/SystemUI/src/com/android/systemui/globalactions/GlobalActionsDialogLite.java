@@ -3215,8 +3215,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             float density = ctx.getResources().getDisplayMetrics().density;
             View listView = layout.findViewById(android.R.id.list);
             if (listView != null) {
-                int baseSurface = ctx.getColor(
-                        com.android.systemui.res.R.color.materialColorSurfaceContainerLow);
+                int baseSurface = ctx.getColor(isDark
+                        ? android.R.color.system_neutral1_900
+                        : android.R.color.system_neutral1_50);
                 int glassAlpha = isDark ? 176 : 204;
                 int glassBg = (baseSurface & 0x00FFFFFF) | (glassAlpha << 24);
                 int rimColor = isDark ? 0x38FFFFFF : 0x88FFFFFF;
