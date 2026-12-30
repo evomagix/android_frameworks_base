@@ -538,6 +538,7 @@ constructor(
                     sharedR.id.date_smartspace_view_large,
                     sharedR.id.weather_smartspace_view_large,
                     sharedR.id.bc_smartspace_view,
+                    R.id.custom_smartspace_view,
                     R.id.keyguard_slice_view,
                     R.id.keyguard_weather_area,
                 )
@@ -546,6 +547,7 @@ constructor(
                     ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL,
                     sharedR.id.bc_smartspace_view,
                     sharedR.id.date_smartspace_view,
+                    R.id.custom_smartspace_view,
                     R.id.keyguard_slice_view,
                     R.id.keyguard_weather_area,
                 )
@@ -594,6 +596,7 @@ constructor(
                     *intArrayOf(
                         sharedR.id.bc_smartspace_view,
                         sharedR.id.date_smartspace_view,
+                        R.id.custom_smartspace_view,
                         R.id.keyguard_slice_view,
                         R.id.keyguard_weather_area,
                         R.id.ios_keyguard_capsules_view,

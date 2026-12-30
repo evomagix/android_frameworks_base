@@ -26,6 +26,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.AodBurnInSection
 import com.android.systemui.keyguard.ui.view.layout.sections.AodNotificationIconsSection
 import com.android.systemui.keyguard.ui.view.layout.sections.AodPromotedNotificationSection
 import com.android.systemui.keyguard.ui.view.layout.sections.ClockSection
+import com.android.systemui.keyguard.ui.view.layout.sections.CustomSmartspaceSection
 import com.android.systemui.keyguard.ui.view.layout.sections.DefaultDeviceEntrySection
 import com.android.systemui.keyguard.ui.view.layout.sections.DefaultIndicationAreaSection
 import com.android.systemui.keyguard.ui.view.layout.sections.DefaultSettingsPopupMenuSection
@@ -71,6 +72,7 @@ constructor(
     clockSection: ClockSection,
     keyguardWeatherViewSection: KeyguardWeatherViewSection,
     keyguardSliceViewSection: KeyguardSliceViewSection,
+    customSmartspaceSection: CustomSmartspaceSection,
     smartspaceSection: SmartspaceSection,
     mediaSection: SplitShadeMediaSection,
     axDynamicBarKeyguardChipSection: AxDynamicBarKeyguardChipSection,
@@ -95,6 +97,7 @@ constructor(
             smartspaceSection,
             aodBurnInSection,
             clockSection,
+            customSmartspaceSection,
             keyguardWeatherViewSection,
             keyguardSliceViewSection,
             mediaSection,

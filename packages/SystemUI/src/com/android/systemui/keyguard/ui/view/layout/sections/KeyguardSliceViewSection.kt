@@ -70,7 +70,7 @@ constructor(
     private var disposableHandle: DisposableHandle? = null
 
     override fun addViews(constraintLayout: ConstraintLayout) {
-        shouldShowSliceView = !smartspaceController.isEnabled
+        shouldShowSliceView = !smartspaceController.isEnabled && !smartspaceController.isWeatherEnabled
         if (!shouldShowSliceView) return
         sliceView =
             layoutInflater.inflate(R.layout.keyguard_slice_view, null, false) as KeyguardSliceView
