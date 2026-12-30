@@ -1299,6 +1299,7 @@ public class WindowManagerService extends IWindowManager.Stub
     // TODO(b/464052878): Make mAppLockController @NonNull when App Lock flags are removed.
     @Nullable
     final AppLockController mAppLockController;
+    private ScreenStabilizationController mScreenStabilizationController;
 
     private final ScreenRecordingCallbackController mScreenRecordingCallbackController;
 
@@ -6153,6 +6154,10 @@ public class WindowManagerService extends IWindowManager.Stub
         }
         if (mAppLockController != null) {
             mAppLockController.systemReady();
+        }
+        if (mScreenStabilizationController == null) {
+            mScreenStabilizationController = new ScreenStabilizationController(this);
+            mScreenStabilizationController.systemReady();
         }
     }
 

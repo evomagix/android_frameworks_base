@@ -5193,6 +5193,9 @@ public final class PowerManagerService extends SystemService
         }
         if ((wakeLock.mFlags & PowerManager.WAKE_LOCK_LEVEL_MASK)
                 == PowerManager.PARTIAL_WAKE_LOCK) {
+            if (mSystemReady && CustomBlockerHelper.checkAndTrackWakeLock(mContext, wakeLock.mTag)) {
+                return wakeLock.setDisabled(true);
+            }
             final int appid = UserHandle.getAppId(wakeLock.mOwnerUid);
             if (appid >= Process.FIRST_APPLICATION_UID) {
                 // Cached inactive processes are never allowed to hold wake locks.

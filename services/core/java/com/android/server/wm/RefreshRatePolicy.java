@@ -19,7 +19,11 @@ package com.android.server.wm;
 import static android.hardware.display.DisplayManager.SWITCHING_TYPE_NONE;
 import static android.hardware.display.DisplayManager.SWITCHING_TYPE_RENDER_FRAME_RATE_ONLY;
 
+import android.content.ContentResolver;
 import android.hardware.display.DisplayManager;
+import android.os.UserHandle;
+import android.provider.Settings;
+import android.text.TextUtils;
 import android.view.Display;
 import android.view.Display.Mode;
 import android.view.DisplayInfo;
@@ -64,6 +68,8 @@ class RefreshRatePolicy {
     private final WindowManagerService mWmService;
     private float mMinSupportedRefreshRate;
     private float mMaxSupportedRefreshRate;
+    private volatile String mCachedPerAppRatesRaw;
+    private volatile HashMap<String, Float> mCachedPerAppRates = new HashMap<>();
 
     /**
      * The following constants represent priority of the window. SF uses this information when
@@ -261,6 +267,14 @@ class RefreshRatePolicy {
                     SurfaceControl.FRAME_RATE_SELECTION_STRATEGY_OVERRIDE_CHILDREN);
         }
 
+        // CustomOS: Per-app refresh rate override (60 Hz / 120 Hz / Auto)
+        final float userRate = getUserRefreshRateForPackage(w.getOwningPackage());
+        if (userRate > 0f) {
+            return w.mFrameRateVote.update(userRate,
+                    Surface.FRAME_RATE_COMPATIBILITY_EXACT,
+                    SurfaceControl.FRAME_RATE_SELECTION_STRATEGY_OVERRIDE_CHILDREN);
+        }
+
         // If the app didn't set a preferred mode id or refresh rate, but it is part of the deny
         // list, we return the low refresh rate as the preferred one.
         if (refreshRateSwitchingType != SWITCHING_TYPE_RENDER_FRAME_RATE_ONLY) {
@@ -286,6 +300,11 @@ class RefreshRatePolicy {
             return w.mAttrs.preferredMinDisplayRefreshRate;
         }
 
+        final float userRate = getUserRefreshRateForPackage(w.getOwningPackage());
+        if (userRate > 0f) {
+            return userRate;
+        }
+
         String packageName = w.getOwningPackage();
         // If app is using Camera, we set both the min and max refresh rate to the camera's
         // preferred refresh rate to make sure we don't end up with a refresh rate lower
@@ -309,6 +328,11 @@ class RefreshRatePolicy {
             return w.mAttrs.preferredMaxDisplayRefreshRate;
         }
 
+        final float userRate = getUserRefreshRateForPackage(w.getOwningPackage());
+        if (userRate > 0f) {
+            return userRate;
+        }
+
         final String packageName = w.getOwningPackage();
         // If app is using Camera, force it to default (lower) refresh rate.
         RefreshRateRange range = mNonHighRefreshRatePackages.get(packageName);
@@ -317,5 +341,46 @@ class RefreshRatePolicy {
         }
 
         return 0;
+    }
+
+    private float getUserRefreshRateForPackage(String packageName) {
+        if (TextUtils.isEmpty(packageName) || mWmService == null || mWmService.mContext == null) {
+            return 0f;
+        }
+        try {
+            final ContentResolver cr = mWmService.mContext.getContentResolver();
+            if (cr == null) return 0f;
+            final String raw = Settings.Secure.getStringForUser(
+                    cr, "custom_per_app_refresh_rate", UserHandle.USER_CURRENT);
+            if (TextUtils.isEmpty(raw)) {
+                if (mCachedPerAppRatesRaw != null) {
+                    mCachedPerAppRatesRaw = null;
+                    mCachedPerAppRates = new HashMap<>();
+                }
+                return 0f;
+            }
+            if (!raw.equals(mCachedPerAppRatesRaw)) {
+                final HashMap<String, Float> parsed = new HashMap<>();
+                for (String entry : raw.split(",")) {
+                    final int eq = entry.indexOf('=');
+                    if (eq <= 0 || eq >= entry.length() - 1) continue;
+                    final String pkg = entry.substring(0, eq).trim();
+                    try {
+                        final float hz = Float.parseFloat(entry.substring(eq + 1).trim());
+                        if (hz >= 30f) {
+                            parsed.put(pkg, Math.max(mMinSupportedRefreshRate,
+                                    Math.min(mMaxSupportedRefreshRate, hz)));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                mCachedPerAppRates = parsed;
+                mCachedPerAppRatesRaw = raw;
+            }
+            final Float hz = mCachedPerAppRates.get(packageName);
+            return hz != null ? hz : 0f;
+        } catch (Throwable ignored) {
+            return 0f;
+        }
     }
 }

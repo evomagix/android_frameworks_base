@@ -32,6 +32,7 @@ import android.graphics.Rect;
 import android.graphics.Region;
 import android.inputmethodservice.navigationbar.NavigationBarFrame;
 import android.inputmethodservice.navigationbar.NavigationBarView;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -533,10 +534,13 @@ final class NavigationBarController implements Window.DecorCallback,
      * @param imeDrawsImeNavBar whether the IME should show the IME navigation bar.
      */
     private int getImeCaptionBarHeight(boolean imeDrawsImeNavBar) {
-        return imeDrawsImeNavBar
-                ? mService.getResources().getDimensionPixelSize(
-                        com.android.internal.R.dimen.input_method_navigation_bar_height)
-                : 0;
+        if (!imeDrawsImeNavBar) return 0;
+        if (Settings.Secure.getInt(
+                mService.getContentResolver(), "custom_hide_ime_space", 0) == 1) {
+            return 0;
+        }
+        return mService.getResources().getDimensionPixelSize(
+                com.android.internal.R.dimen.input_method_navigation_bar_height);
     }
 
     /**

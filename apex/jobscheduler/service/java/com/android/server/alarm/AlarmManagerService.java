@@ -2296,6 +2296,15 @@ public class AlarmManagerService extends SystemService {
             triggerAtTime = 0;
         }
 
+        // CustomOS: Alarm Blocker (never blocks alarm clocks or core system UIDs)
+        if (alarmClock == null && callingUid >= Process.FIRST_APPLICATION_UID) {
+            final String alarmKey = resolveCustomAlarmKey(operation, listenerTag, callingPackage);
+            if (shouldBlockCustomAlarm(alarmKey)) {
+                Slog.i(TAG, "Alarm Blocker suppressed alarm: " + alarmKey);
+                return;
+            }
+        }
+
         final long nowElapsed = mInjector.getElapsedRealtimeMillis();
         final long nominalTrigger = convertToElapsed(triggerAtTime, type);
         // Try to prevent spamming by making sure apps aren't firing alarms in the immediate future
@@ -5751,6 +5760,85 @@ public class AlarmManagerService extends SystemService {
             pw.println("    Returns an integer denoting the version of device_config keys the"
                     + " service is sync'ed to. As long as this returns the same version, the values"
                     + " of the config are guaranteed to remain the same.");
+        }
+    }
+
+    private static final Object sCustomAlarmLock = new Object();
+    private static final java.util.LinkedHashSet<String> sSeenCustomAlarms =
+            new java.util.LinkedHashSet<>();
+    private static long sLastAlarmFlushMs = 0L;
+    private static boolean sSeenAlarmsDirty = false;
+    private static volatile String sCachedBlockedAlarmsRaw;
+    private static volatile java.util.Set<String> sCachedBlockedAlarms =
+            java.util.Collections.emptySet();
+
+    private String resolveCustomAlarmKey(PendingIntent operation, String listenerTag,
+            String callingPackage) {
+        if (listenerTag != null && !listenerTag.isEmpty()) {
+            return (callingPackage != null ? callingPackage + ":" : "") + listenerTag;
+        }
+        if (operation != null) {
+            try {
+                final Intent i = operation.getIntent();
+                if (i != null && i.getAction() != null && !i.getAction().isEmpty()) {
+                    return i.getAction();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return callingPackage != null ? callingPackage : "";
+    }
+
+    private boolean shouldBlockCustomAlarm(String key) {
+        if (key == null || key.isEmpty()) return false;
+        final String clean = key.replace("|", "_").trim();
+        if (clean.isEmpty()) return false;
+        final Context ctx = getContext();
+        if (ctx == null) return false;
+        String snapshot = null;
+        synchronized (sCustomAlarmLock) {
+            if (sSeenCustomAlarms.add(clean)) {
+                while (sSeenCustomAlarms.size() > 120) {
+                    sSeenCustomAlarms.remove(sSeenCustomAlarms.iterator().next());
+                }
+                sSeenAlarmsDirty = true;
+            }
+            final long now = SystemClock.elapsedRealtime();
+            if (sSeenAlarmsDirty && (now - sLastAlarmFlushMs) >= 15_000L) {
+                sLastAlarmFlushMs = now;
+                sSeenAlarmsDirty = false;
+                snapshot = String.join("|", sSeenCustomAlarms);
+            }
+        }
+        if (snapshot != null && mHandler != null) {
+            final String toWrite = snapshot;
+            mHandler.post(() -> {
+                try {
+                    Settings.Global.putString(ctx.getContentResolver(),
+                            "custom_seen_alarms", toWrite);
+                } catch (Throwable ignored) {
+                }
+            });
+        }
+        try {
+            final ContentResolver cr = ctx.getContentResolver();
+            if (Settings.Global.getInt(cr, "custom_alarm_blocker_enabled", 0) != 1) {
+                return false;
+            }
+            final String raw = Settings.Global.getString(cr, "custom_blocked_alarms");
+            if (raw == null || raw.isEmpty()) return false;
+            if (!raw.equals(sCachedBlockedAlarmsRaw)) {
+                final java.util.Set<String> set = new java.util.HashSet<>();
+                for (String item : raw.split("\\|")) {
+                    final String t = item.trim();
+                    if (!t.isEmpty()) set.add(t);
+                }
+                sCachedBlockedAlarms = set;
+                sCachedBlockedAlarmsRaw = raw;
+            }
+            return sCachedBlockedAlarms.contains(clean);
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 }
