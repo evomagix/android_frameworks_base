@@ -2165,7 +2165,7 @@ public final class NotificationPanelViewController implements
                 StatusBarHeaderMachine.KEY_CUSTOM_HEADER_HEIGHT,
                 142,
                 UserHandle.USER_CURRENT)));
-        mBottomFadeHeight = (int) Math.round(mHeaderImageHeight * 0.555);
+        mBottomFadeHeight = (int) Math.round(mHeaderImageHeight * 0.72);
         mHeaderImageShadow = Math.max(0, Math.min(255, Settings.System.getIntForUser(
                 mContentResolver,
                 StatusBarHeaderMachine.KEY_CUSTOM_HEADER_SHADOW,
@@ -2197,7 +2197,7 @@ public final class NotificationPanelViewController implements
         final Configuration config = mView.getResources().getConfiguration();
         final float shadeHeaderExpansion = mShadeHeaderController.getShadeExpandedFraction();
         if (mHeaderImageEnabled
-                && shadeHeaderExpansion > 0f
+                && shadeHeaderExpansion > 0.08f
                 && config.orientation != Configuration.ORIENTATION_LANDSCAPE
                 && mCurrentHeaderBackground != null
                 && mQsHeaderLayout.hasHeaderDrawable()) {
@@ -2221,8 +2221,10 @@ public final class NotificationPanelViewController implements
             }
             if (mShadeHeaderExpansion != shadeHeaderExpansion) {
                 mShadeHeaderExpansion = shadeHeaderExpansion;
+                final float norm = Math.max(0f, Math.min(1f, (shadeHeaderExpansion - 0.08f) / 0.92f));
+                final float eased = norm * norm;
                 mQsHeaderLayout.setHeaderAlpha(
-                        (int) (mShadeHeaderExpansion * (255 - mHeaderImageShadow)));
+                        (int) (eased * (255 - mHeaderImageShadow)));
             }
             mQsHeaderLayout.startAnimationIfPossible();
         } else {

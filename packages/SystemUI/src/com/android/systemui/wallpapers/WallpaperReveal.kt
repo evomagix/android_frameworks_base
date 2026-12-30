@@ -26,17 +26,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.os.UserHandle
+import android.provider.Settings
 import android.util.Log
 import android.view.Choreographer
 import android.view.View
 import android.view.animation.DecelerateInterpolator
-import com.android.compose.animation.scene.ObservableTransitionState
 import com.android.systemui.biometrics.AuthController
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntrySourceInteractor
 import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
-import com.android.systemui.scene.domain.interactor.SceneInteractor
-import com.android.systemui.scene.shared.model.Overlays
-import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.statusbar.policy.KeyguardStateController
 import java.nio.ByteBuffer
 import java.util.function.Consumer
 import javax.inject.Inject
@@ -49,8 +47,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -59,7 +55,7 @@ import kotlinx.coroutines.launch
  */
 class WallpaperReveal
 private constructor(
-    private val sceneInteractor: SceneInteractor,
+    private val keyguardStateController: KeyguardStateController,
     private val deviceEntrySource: DeviceEntrySourceInteractor,
     private val authController: AuthController,
     private val host: Host,
@@ -89,12 +85,12 @@ private constructor(
     class Factory
     @Inject
     constructor(
-        private val sceneInteractor: SceneInteractor,
+        private val keyguardStateController: KeyguardStateController,
         private val deviceEntrySource: DeviceEntrySourceInteractor,
         private val authController: AuthController,
     ) {
         fun create(host: Host, looper: Looper) =
-            WallpaperReveal(sceneInteractor, deviceEntrySource, authController, host, looper)
+            WallpaperReveal(keyguardStateController, deviceEntrySource, authController, host, looper)
     }
 
     /** [crop] is in pixels of the stored picture, which [bitmap] is [scale] times as large as. */
@@ -134,17 +130,38 @@ private constructor(
     private val isShared
         get() = host.which and (FLAG_LOCK or FLAG_SYSTEM) == (FLAG_LOCK or FLAG_SYSTEM)
 
-    fun start() {
-        scope.launch {
-            sceneInteractor.transitionStateFlow
-                .map { !it.headsHome() to it.isCovered() }
-                .distinctUntilChanged()
-                .collect { (nowLocked, nowCovered) ->
-                    covered = nowCovered
-                    if (locked != nowLocked) onLockedChanged(nowLocked)
-                    animateWhenSeen()
-                }
+    private val keyguardCallback =
+        object : KeyguardStateController.Callback {
+            override fun onKeyguardShowingChanged() = syncKeyguardState()
+
+            override fun onPrimaryBouncerShowingChanged() = syncKeyguardState()
         }
+
+    private fun syncKeyguardState() {
+        val nowLocked = keyguardStateController.isShowing
+        val nowCovered = keyguardStateController.isPrimaryBouncerShowing
+        handler.post {
+            covered = nowCovered
+            if (locked != nowLocked) onLockedChanged(nowLocked)
+            animateWhenSeen()
+        }
+    }
+
+    private fun isLiveWeatherActive(): Boolean {
+        val ctx = host.context ?: return false
+        return runCatching {
+            Settings.Secure.getIntForUser(
+                ctx.contentResolver,
+                "custom_wallpaper_weather_enabled",
+                0,
+                UserHandle.USER_CURRENT,
+            ) != 0
+        }.getOrDefault(false)
+    }
+
+    fun start() {
+        keyguardStateController.addCallback(keyguardCallback)
+        syncKeyguardState()
         scope.launch {
             deviceEntrySource.deviceEntryFromBiometricSource.collect {
                 if (it == BiometricUnlockSource.FINGERPRINT_SENSOR) {
@@ -155,6 +172,7 @@ private constructor(
     }
 
     fun stop() {
+        keyguardStateController.removeCallback(keyguardCallback)
         handler.post {
             scope.cancel()
             running = false
@@ -227,7 +245,9 @@ private constructor(
     }
 
     private fun prepare() {
-        if (!locked || running || !ValueAnimator.areAnimatorsEnabled()) return
+        if (!locked || running || !ValueAnimator.areAnimatorsEnabled() || isLiveWeatherActive()) {
+            return
+        }
         if (host.which and FLAG_SYSTEM == 0) return
         if (!host.isDrawn) return schedulePrepare()
         handler.removeCallbacks(restoreRunnable)
@@ -406,20 +426,6 @@ private constructor(
         val bitmap = finished.copy(Bitmap.Config.HARDWARE, false) ?: finished
         return Picture(bitmap, crop, bitmap.width.toFloat() / width)
     }
-
-    private fun ObservableTransitionState.headsHome(): Boolean =
-        when (this) {
-            is ObservableTransitionState.Idle -> currentScene == Scenes.Gone
-            is ObservableTransitionState.Transition.ChangeScene -> toScene == Scenes.Gone
-            is ObservableTransitionState.Transition.OverlayTransition -> currentScene == Scenes.Gone
-        }
-
-    private fun ObservableTransitionState.isCovered(): Boolean =
-        when (this) {
-            is ObservableTransitionState.Idle -> Overlays.Bouncer in currentOverlays
-            is ObservableTransitionState.Transition ->
-                fromContent == Overlays.Bouncer || toContent == Overlays.Bouncer
-        }
 
     companion object {
         private const val TAG = "WallpaperReveal"
