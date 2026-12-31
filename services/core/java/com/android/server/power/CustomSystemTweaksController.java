@@ -206,43 +206,43 @@ public final class CustomSystemTweaksController {
         }
     };
 
-    private final Runnable mWifiTimeoutTask = () -> {
-        try {
-            WifiManager wm = mContext.getSystemService(WifiManager.class);
-            if (wm != null && wm.isWifiEnabled() && !isWifiConnected()) {
-                Slog.i(TAG, "Auto-disabling idle disconnected Wi-Fi");
-                wm.setWifiEnabled(false);
-            }
-        } catch (Throwable t) {
-            Slog.w(TAG, "Wi-Fi auto-disable failed", t);
-        }
-    };
-
-    private final AlarmManager.OnAlarmListener mAutoRebootListener = () -> {
-        try {
-            int hours = Settings.Secure.getIntForUser(
-                    mContext.getContentResolver(), KEY_AUTO_REBOOT_HOURS, 0,
-                    UserHandle.USER_CURRENT);
-            if (hours <= 0) return;
-            KeyguardManager km = mContext.getSystemService(KeyguardManager.class);
-            if (km != null && km.isDeviceLocked() && !isInCall()) {
-                PowerManager pm = mContext.getSystemService(PowerManager.class);
-                if (pm != null) {
-                    Slog.i(TAG, "Auto-Reboot BFU triggered after " + hours + "h locked");
-                    pm.reboot("auto_reboot_bfu");
-                }
-            }
-        } catch (Throwable t) {
-            Slog.w(TAG, "Auto-Reboot BFU failed", t);
-        }
-    };
-
+    private final Runnable mWifiTimeoutTask;
+    private final AlarmManager.OnAlarmListener mAutoRebootListener;
     private final Runnable mHotspotTimeoutTask;
 
     public CustomSystemTweaksController(Context context) {
         mContext = context;
         mAttributedContext = context.createAttributionContext(TAG);
         mHandler = new Handler(Looper.getMainLooper());
+        mWifiTimeoutTask = () -> {
+            try {
+                WifiManager wm = mContext.getSystemService(WifiManager.class);
+                if (wm != null && wm.isWifiEnabled() && !isWifiConnected()) {
+                    Slog.i(TAG, "Auto-disabling idle disconnected Wi-Fi");
+                    wm.setWifiEnabled(false);
+                }
+            } catch (Throwable t) {
+                Slog.w(TAG, "Wi-Fi auto-disable failed", t);
+            }
+        };
+        mAutoRebootListener = () -> {
+            try {
+                int hours = Settings.Secure.getIntForUser(
+                        mContext.getContentResolver(), KEY_AUTO_REBOOT_HOURS, 0,
+                        UserHandle.USER_CURRENT);
+                if (hours <= 0) return;
+                KeyguardManager km = mContext.getSystemService(KeyguardManager.class);
+                if (km != null && km.isDeviceLocked() && !isInCall()) {
+                    PowerManager pm = mContext.getSystemService(PowerManager.class);
+                    if (pm != null) {
+                        Slog.i(TAG, "Auto-Reboot BFU triggered after " + hours + "h locked");
+                        pm.reboot("auto_reboot_bfu");
+                    }
+                }
+            } catch (Throwable t) {
+                Slog.w(TAG, "Auto-Reboot BFU failed", t);
+            }
+        };
         mHotspotTimeoutTask = () -> {
             try {
                 TetheringManager tm = mContext.getSystemService(TetheringManager.class);

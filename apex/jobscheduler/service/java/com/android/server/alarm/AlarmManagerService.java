@@ -5821,7 +5821,7 @@ public class AlarmManagerService extends SystemService {
             });
         }
         try {
-            final ContentResolver cr = ctx.getContentResolver();
+            final android.content.ContentResolver cr = ctx.getContentResolver();
             if (Settings.Global.getInt(cr, "custom_alarm_blocker_enabled", 0) != 1) {
                 return false;
             }
