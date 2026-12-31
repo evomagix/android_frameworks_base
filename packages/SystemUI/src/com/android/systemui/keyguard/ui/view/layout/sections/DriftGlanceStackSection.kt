@@ -77,7 +77,7 @@ constructor(
             connect(viewId, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START, side)
             connect(viewId, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END, side)
             connect(viewId, ConstraintSet.TOP, R.id.device_entry_icon_view, ConstraintSet.BOTTOM, dp(6f))
-            connect(viewId, ConstraintSet.BOTTOM, R.id.start_button, ConstraintSet.TOP, dp(6f))
+            connect(viewId, ConstraintSet.BOTTOM, R.id.keyguard_indication_area, ConstraintSet.TOP, dp(6f))
             setVerticalBias(viewId, 0f)
             setVisibility(viewId, if (on) View.VISIBLE else View.GONE)
         }

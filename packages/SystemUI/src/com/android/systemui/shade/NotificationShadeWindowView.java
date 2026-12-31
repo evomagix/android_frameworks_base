@@ -135,7 +135,9 @@ public class NotificationShadeWindowView extends WindowRootView {
                 cr, "custom_lockscreen_media_art", 1, android.os.UserHandle.USER_CURRENT) == 1;
         mLockMediaArtBlurLevel = android.provider.Settings.Secure.getIntForUser(
                 cr, "custom_lockscreen_media_art_blur", 1, android.os.UserHandle.USER_CURRENT);
-        mChargingPulseEnabled = android.provider.Settings.Secure.getIntForUser(
+        int chargingPlugStyle = android.provider.Settings.System.getIntForUser(
+                cr, "charging_plug_animation", 0, android.os.UserHandle.USER_CURRENT);
+        mChargingPulseEnabled = chargingPlugStyle == 0 && android.provider.Settings.Secure.getIntForUser(
                 cr, "custom_charging_pulse", 1, android.os.UserHandle.USER_CURRENT) == 1;
         mPulseEnabled = android.provider.Settings.Secure.getIntForUser(
                 cr, "custom_pulse_enabled", 0, android.os.UserHandle.USER_CURRENT) == 1;
@@ -335,6 +337,9 @@ public class NotificationShadeWindowView extends WindowRootView {
                     false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
             cr.registerContentObserver(
                     android.provider.Settings.Secure.getUriFor("custom_charging_pulse"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.System.getUriFor("charging_plug_animation"),
                     false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
             cr.registerContentObserver(
                     android.provider.Settings.Secure.getUriFor("custom_pulse_enabled"),

@@ -56,6 +56,7 @@ object LockscreenClockTextEffects {
     private const val GRADIENT_AURORA = 4
 
     private const val WOBBLE_TAG_KEY = 0x5C010C01
+    private const val ORIG_COLOR_TAG_KEY = 0x5C010C02
 
     data class Config(
         val style: Int,
@@ -232,8 +233,7 @@ object LockscreenClockTextEffects {
         wallpaperPalette: Pair<Int, Int>?,
     ) {
         if (view is TextView) {
-            val wantShadow = cfg.shadow || cfg.style != STYLE_STOCK
-            if (wantShadow) {
+            if (cfg.shadow) {
                 val radius = (if (cfg.style == STYLE_GRAFFITI) 14f else 10f) * density
                 val dx = (if (cfg.style == STYLE_GRAFFITI) 3f else 0f) * density
                 val dy = (if (cfg.style == STYLE_GRAFFITI) 6f else 4f) * density
@@ -243,8 +243,17 @@ object LockscreenClockTextEffects {
                 view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             }
 
-            if (cfg.autoWallpaperColor && wallpaperPalette != null) {
+            if (cfg.autoWallpaperColor && cfg.gradientMode == GRADIENT_OFF && wallpaperPalette != null) {
+                if (view.getTag(ORIG_COLOR_TAG_KEY) == null) {
+                    view.setTag(ORIG_COLOR_TAG_KEY, view.currentTextColor)
+                }
                 view.setTextColor(wallpaperPalette.first)
+            } else {
+                val origColor = view.getTag(ORIG_COLOR_TAG_KEY) as? Int
+                if (origColor != null) {
+                    view.setTextColor(origColor)
+                    view.setTag(ORIG_COLOR_TAG_KEY, null)
+                }
             }
 
             val h = maxOf(view.height.toFloat(), view.textSize * 1.4f, 64f * density)

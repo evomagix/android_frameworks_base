@@ -383,6 +383,14 @@ constructor(
                     ConstraintSet.BOTTOM,
                     context.resources.getDimensionPixelSize(R.dimen.smartspace_padding_vertical),
                 )
+            } else if (isLargeClock) {
+                connect(
+                    R.id.custom_smartspace_view,
+                    ConstraintSet.TOP,
+                    R.id.small_clock_guideline_top,
+                    ConstraintSet.BOTTOM,
+                    4.dp(),
+                )
             } else {
                 connect(
                     R.id.custom_smartspace_view,
