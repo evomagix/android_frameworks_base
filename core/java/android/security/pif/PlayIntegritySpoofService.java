@@ -673,9 +673,21 @@ public final class PlayIntegritySpoofService {
                 mBuildFields.get("DEVICE"), mDeviceInitialSdkInt);
         if (initialSdk != null && !initialSdk.isEmpty()) {
             props.putIfAbsent("ro.product.first_api_level", initialSdk);
+            props.putIfAbsent("ro.vendor.api_level", initialSdk);
+            props.putIfAbsent("ro.board.api_level", initialSdk);
         }
-        putPropIfPresent(props, "ro.build.fingerprint", mBuildFields.get("FINGERPRINT"));
+        String fingerprint = mBuildFields.get("FINGERPRINT");
+        putPropIfPresent(props, "ro.build.fingerprint", fingerprint);
+        putPropIfPresent(props, "ro.system.build.fingerprint", fingerprint);
+        putPropIfPresent(props, "ro.vendor.build.fingerprint", fingerprint);
+        putPropIfPresent(props, "ro.product.build.fingerprint", fingerprint);
+        putPropIfPresent(props, "ro.odm.build.fingerprint", fingerprint);
+        putPropIfPresent(props, "ro.bootimage.build.fingerprint", fingerprint);
+        putPropIfPresent(props, "ro.system_ext.build.fingerprint", fingerprint);
         putPropIfPresent(props, "ro.build.id", mBuildFields.get("ID"));
+        putPropIfPresent(props, "ro.build.display.id", mBuildFields.get("ID"));
+        putPropIfPresent(props, "ro.build.version.incremental", mBuildFields.get("INCREMENTAL"));
+        putPropIfPresent(props, "ro.build.version.release", mBuildFields.get("RELEASE"));
         putPropIfPresent(props, "ro.product.device", mBuildFields.get("DEVICE"));
         putPropIfPresent(props, "ro.product.name", mBuildFields.get("PRODUCT"));
         putPropIfPresent(props, "ro.product.brand", mBuildFields.get("BRAND"));
@@ -686,6 +698,18 @@ public final class PlayIntegritySpoofService {
         putPropIfPresent(props, "ro.product.vendor.device", mBuildFields.get("DEVICE"));
         putPropIfPresent(props, "ro.product.vendor.name", mBuildFields.get("PRODUCT"));
         putPropIfPresent(props, "ro.product.vendor.model", mBuildFields.get("MODEL"));
+        putPropIfPresent(props, "ro.product.brand_for_attestation", mBuildFields.get("BRAND"));
+        putPropIfPresent(props, "ro.product.device_for_attestation", mBuildFields.get("DEVICE"));
+        putPropIfPresent(props, "ro.product.manufacturer_for_attestation", mBuildFields.get("MANUFACTURER"));
+        putPropIfPresent(props, "ro.product.model_for_attestation", mBuildFields.get("MODEL"));
+        putPropIfPresent(props, "ro.product.name_for_attestation", mBuildFields.get("PRODUCT"));
+        props.putIfAbsent("ro.lineage.version", "");
+        props.putIfAbsent("ro.lineage.display.version", "");
+        props.putIfAbsent("ro.lineage.build.version", "");
+        props.putIfAbsent("ro.lineage.device", "");
+        props.putIfAbsent("ro.lineage.releasetype", "");
+        props.putIfAbsent("ro.modversion", "");
+        props.putIfAbsent("ro.custom.version", "");
         String securityPatch = mBuildFields.get("SECURITY_PATCH");
         if (securityPatch != null) {
             putPropIfPresent(props, "ro.build.version.security_patch", securityPatch);
@@ -798,6 +822,9 @@ public final class PlayIntegritySpoofService {
             props.put("ro.secure", "1");
             props.put("ro.build.tags", "release-keys");
             props.put("ro.build.type", "user");
+            if (Build.ID != null && !Build.ID.isEmpty()) {
+                props.put("ro.build.display.id", Build.ID);
+            }
             props.put("init.svc.adbd", "stopped");
             props.put("ro.lineage.version", "");
             props.put("ro.lineage.display.version", "");
@@ -1013,8 +1040,16 @@ public final class PlayIntegritySpoofService {
         try {
             Map<String, String> props = new HashMap<>();
             props.put("ro.build.version.sdk", "32");
+            props.put("ro.build.version.sdk_full", "32.0");
+            props.put("ro.system.build.version.sdk", "32");
+            props.put("ro.vendor.build.version.sdk", "32");
+            props.put("ro.product.build.version.sdk", "32");
+            props.put("ro.bootimage.build.version.sdk", "32");
+            props.put("ro.system_ext.build.version.sdk", "32");
             props.put("ro.board.first_api_level", "32");
             props.put("ro.product.first_api_level", "32");
+            props.put("ro.vendor.api_level", "32");
+            props.put("ro.board.api_level", "32");
             String[] keys = new String[props.size()];
             String[] values = new String[props.size()];
             int idx = 0;
@@ -1050,6 +1085,14 @@ public final class PlayIntegritySpoofService {
             if (hasField(Build.VERSION.class, "SDK_INT_FULL")) {
                 Field fullField = Build.VERSION.class.getDeclaredField("SDK_INT_FULL");
                 setStaticField(fullField, targetSdk * 100000);
+            }
+            if (hasField(Build.VERSION.class, "RESOURCES_SDK_INT")) {
+                Field resSdk = Build.VERSION.class.getDeclaredField("RESOURCES_SDK_INT");
+                setStaticField(resSdk, targetSdk);
+            }
+            if (hasField(Build.VERSION.class, "RESOURCES_SDK_INT_FULL")) {
+                Field resSdkFull = Build.VERSION.class.getDeclaredField("RESOURCES_SDK_INT_FULL");
+                setStaticField(resSdkFull, targetSdk * 100000);
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to spoof SDK_INT: " + e);
@@ -1296,13 +1339,11 @@ public final class PlayIntegritySpoofService {
 
         @Override
         public Certificate[] engineGetCertificateChain(String alias) {
-            for (StackTraceElement element : Thread.currentThread().getStackTrace()) {
-                if (element.getClassName().toLowerCase(Locale.US).contains("droidguard")) {
-                    Log.w(TAG, "DroidGuard invoked engineGetCertificateChain; throwing exception");
-                    throw new UnsupportedOperationException();
-                }
-            }
-            return sDelegate.engineGetCertificateChain(alias);
+            // CustomKeyStoreSpi is only installed inside com.google.android.gms.unstable
+            // when spoofProvider is enabled. Block unconditionally so obfuscated
+            // DroidGuard frames cannot slip through to hardware attestation.
+            Log.w(TAG, "Blocked engineGetCertificateChain in DroidGuard (spoofProvider)");
+            throw new UnsupportedOperationException();
         }
 
         @Override

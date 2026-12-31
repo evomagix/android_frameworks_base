@@ -531,7 +531,7 @@ public final class AxSpoofManagerService extends SystemService {
                 return;
             }
             String target = readSetting(Settings.Secure.SPOOF_TRICKYSTORE_TARGET);
-            if (target != null) {
+            if (!TextUtils.isEmpty(target)) {
                 return;
             }
 

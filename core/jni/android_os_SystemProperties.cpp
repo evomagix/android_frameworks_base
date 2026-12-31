@@ -431,12 +431,12 @@ Mapping* mappingFor(State& state, const prop_info* info) {
 
 const char* overrideFor(const State& state, const char* name) {
     auto it = state.exactMap.find(name);
-    if (it != state.exactMap.end() && !it->second.empty()) {
+    if (it != state.exactMap.end()) {
         return it->second.c_str();
     }
     const size_t nameLen = strlen(name);
     for (const auto& [suffix, val] : state.suffixRules) {
-        if (!val.empty() && nameLen >= suffix.size() &&
+        if (nameLen >= suffix.size() &&
             strcmp(name + nameLen - suffix.size(), suffix.c_str()) == 0) {
             return val.c_str();
         }

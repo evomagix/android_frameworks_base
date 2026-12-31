@@ -616,8 +616,10 @@ public final class DuckRkpManager {
     }
 
     private synchronized void scheduleAutomatic() {
-        mAlarms.cancel(mAutomatic);
-        mNextAutomaticAt = 0;
+        if (mNextAutomaticAt != 0) {
+            mAlarms.cancel(mAutomatic);
+            mNextAutomaticAt = 0;
+        }
         mWaitingForNetwork = false;
         try {
             if (!mLoaded || mBusy || mAutomaticPaused || mRejectedStatus != 0
@@ -718,7 +720,7 @@ public final class DuckRkpManager {
     }
 
     private boolean masterEnabled() {
-        return Settings.System.getIntForUser(mResolver, MASTER_KEY, 1, UserHandle.USER_SYSTEM) != 0;
+        return Settings.Secure.getIntForUser(mResolver, MASTER_KEY, 1, UserHandle.USER_SYSTEM) != 0;
     }
 
     private void putEnabled(boolean enabled) {
