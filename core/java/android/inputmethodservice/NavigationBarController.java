@@ -26,12 +26,16 @@ import android.animation.ValueAnimator;
 import android.annotation.FloatRange;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.content.ContentResolver;
+import android.database.ContentObserver;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.inputmethodservice.navigationbar.NavigationBarFrame;
 import android.inputmethodservice.navigationbar.NavigationBarView;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -100,6 +104,11 @@ final class NavigationBarController implements Window.DecorCallback,
     private ValueAnimator mTintAnimator;
 
     private boolean mDrawLegacyNavigationBarBackground;
+
+    private static final String KEY_HIDE_IME_SPACE = "custom_hide_ime_space";
+    private boolean mHideImeSpace;
+    @Nullable
+    private ContentObserver mHideImeSpaceObserver;
 
     private final Rect mTempRect = new Rect();
     private final int[] mTempPos = new int[2];
@@ -354,6 +363,26 @@ final class NavigationBarController implements Window.DecorCallback,
         final Window window = softInputWindow.getWindow();
         mAppearance = window.getSystemBarAppearance();
         window.setDecorCallback(this);
+        registerHideImeSpaceObserver();
+    }
+
+    private void registerHideImeSpaceObserver() {
+        if (mHideImeSpaceObserver != null) {
+            return;
+        }
+        final ContentResolver cr = mService.getContentResolver();
+        if (cr == null) {
+            return;
+        }
+        mHideImeSpace = Settings.Secure.getInt(cr, KEY_HIDE_IME_SPACE, 0) == 1;
+        mHideImeSpaceObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
+            @Override
+            public void onChange(boolean selfChange) {
+                mHideImeSpace = Settings.Secure.getInt(cr, KEY_HIDE_IME_SPACE, 0) == 1;
+            }
+        };
+        cr.registerContentObserver(
+                Settings.Secure.getUriFor(KEY_HIDE_IME_SPACE), false, mHideImeSpaceObserver);
     }
 
     void onViewInitialized() {
@@ -366,6 +395,13 @@ final class NavigationBarController implements Window.DecorCallback,
     void onDestroy() {
         if (mDestroyed) {
             return;
+        }
+        if (mHideImeSpaceObserver != null) {
+            final ContentResolver cr = mService.getContentResolver();
+            if (cr != null) {
+                cr.unregisterContentObserver(mHideImeSpaceObserver);
+            }
+            mHideImeSpaceObserver = null;
         }
         if (mTintAnimator != null) {
             mTintAnimator.cancel();
@@ -534,9 +570,7 @@ final class NavigationBarController implements Window.DecorCallback,
      * @param imeDrawsImeNavBar whether the IME should show the IME navigation bar.
      */
     private int getImeCaptionBarHeight(boolean imeDrawsImeNavBar) {
-        if (!imeDrawsImeNavBar) return 0;
-        if (Settings.Secure.getInt(
-                mService.getContentResolver(), "custom_hide_ime_space", 0) == 1) {
+        if (!imeDrawsImeNavBar || mHideImeSpace) {
             return 0;
         }
         return mService.getResources().getDimensionPixelSize(

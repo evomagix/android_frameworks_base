@@ -20,10 +20,13 @@ import static android.hardware.display.DisplayManager.SWITCHING_TYPE_NONE;
 import static android.hardware.display.DisplayManager.SWITCHING_TYPE_RENDER_FRAME_RATE_ONLY;
 
 import android.content.ContentResolver;
+import android.database.ContentObserver;
 import android.hardware.display.DisplayManager;
+import android.net.Uri;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.Slog;
 import android.view.Display;
 import android.view.Display.Mode;
 import android.view.DisplayInfo;
@@ -68,8 +71,12 @@ class RefreshRatePolicy {
     private final WindowManagerService mWmService;
     private float mMinSupportedRefreshRate;
     private float mMaxSupportedRefreshRate;
+    private final Object mPerAppRatesLock = new Object();
+    private volatile boolean mPerAppRatesObserverRegistered;
     private volatile String mCachedPerAppRatesRaw;
     private volatile HashMap<String, Float> mCachedPerAppRates = new HashMap<>();
+    private static final String KEY_PER_APP_REFRESH_RATE = "custom_per_app_refresh_rate";
+    private static final String TAG = "RefreshRatePolicy";
 
     /**
      * The following constants represent priority of the window. SF uses this information when
@@ -343,44 +350,81 @@ class RefreshRatePolicy {
         return 0;
     }
 
-    private float getUserRefreshRateForPackage(String packageName) {
-        if (TextUtils.isEmpty(packageName) || mWmService == null || mWmService.mContext == null) {
-            return 0f;
+    private void ensurePerAppRatesObserverLocked() {
+        if (mPerAppRatesObserverRegistered || mWmService == null
+                || mWmService.mContext == null || mWmService.mH == null) {
+            return;
+        }
+        final ContentResolver cr = mWmService.mContext.getContentResolver();
+        if (cr == null) {
+            return;
+        }
+        try {
+            cr.registerContentObserver(
+                    Settings.Secure.getUriFor(KEY_PER_APP_REFRESH_RATE),
+                    false,
+                    new ContentObserver(mWmService.mH) {
+                        @Override
+                        public void onChange(boolean selfChange, Uri uri) {
+                            reloadPerAppRates();
+                        }
+                    },
+                    UserHandle.USER_ALL);
+            mPerAppRatesObserverRegistered = true;
+            reloadPerAppRates();
+        } catch (RuntimeException e) {
+            Slog.w(TAG, "Failed to register per-app refresh rate observer", e);
+        }
+    }
+
+    private void reloadPerAppRates() {
+        if (mWmService == null || mWmService.mContext == null) {
+            return;
         }
         try {
             final ContentResolver cr = mWmService.mContext.getContentResolver();
-            if (cr == null) return 0f;
+            if (cr == null) return;
             final String raw = Settings.Secure.getStringForUser(
-                    cr, "custom_per_app_refresh_rate", UserHandle.USER_CURRENT);
+                    cr, KEY_PER_APP_REFRESH_RATE, UserHandle.USER_CURRENT);
             if (TextUtils.isEmpty(raw)) {
-                if (mCachedPerAppRatesRaw != null) {
-                    mCachedPerAppRatesRaw = null;
-                    mCachedPerAppRates = new HashMap<>();
-                }
-                return 0f;
+                mCachedPerAppRatesRaw = null;
+                mCachedPerAppRates = new HashMap<>();
+                return;
             }
-            if (!raw.equals(mCachedPerAppRatesRaw)) {
-                final HashMap<String, Float> parsed = new HashMap<>();
-                for (String entry : raw.split(",")) {
-                    final int eq = entry.indexOf('=');
-                    if (eq <= 0 || eq >= entry.length() - 1) continue;
-                    final String pkg = entry.substring(0, eq).trim();
-                    try {
-                        final float hz = Float.parseFloat(entry.substring(eq + 1).trim());
-                        if (hz >= 30f) {
-                            parsed.put(pkg, Math.max(mMinSupportedRefreshRate,
-                                    Math.min(mMaxSupportedRefreshRate, hz)));
-                        }
-                    } catch (NumberFormatException ignored) {
+            if (raw.equals(mCachedPerAppRatesRaw)) {
+                return;
+            }
+            final HashMap<String, Float> parsed = new HashMap<>();
+            for (String entry : raw.split(",")) {
+                final int eq = entry.indexOf('=');
+                if (eq <= 0 || eq >= entry.length() - 1) continue;
+                final String pkg = entry.substring(0, eq).trim();
+                try {
+                    final float hz = Float.parseFloat(entry.substring(eq + 1).trim());
+                    if (hz >= 30f) {
+                        parsed.put(pkg, Math.max(mMinSupportedRefreshRate,
+                                Math.min(mMaxSupportedRefreshRate, hz)));
                     }
+                } catch (NumberFormatException ignored) {
                 }
-                mCachedPerAppRates = parsed;
-                mCachedPerAppRatesRaw = raw;
             }
-            final Float hz = mCachedPerAppRates.get(packageName);
-            return hz != null ? hz : 0f;
-        } catch (Throwable ignored) {
+            mCachedPerAppRates = parsed;
+            mCachedPerAppRatesRaw = raw;
+        } catch (RuntimeException e) {
+            Slog.w(TAG, "Failed to reload per-app refresh rate settings", e);
+        }
+    }
+
+    private float getUserRefreshRateForPackage(String packageName) {
+        if (TextUtils.isEmpty(packageName)) {
             return 0f;
         }
+        if (!mPerAppRatesObserverRegistered) {
+            synchronized (mPerAppRatesLock) {
+                ensurePerAppRatesObserverLocked();
+            }
+        }
+        final Float hz = mCachedPerAppRates.get(packageName);
+        return hz != null ? hz : 0f;
     }
 }
