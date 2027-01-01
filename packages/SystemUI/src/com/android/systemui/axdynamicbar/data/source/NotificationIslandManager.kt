@@ -45,8 +45,16 @@ constructor(
 
         private const val RECORDER_REMOVAL_GRACE_MS = 3_000L
 
-        private val CLOCK_PACKAGES = setOf("com.google.android.deskclock", "com.android.deskclock")
-        private val ALARM_PACKAGES = setOf("com.google.android.deskclock", "com.android.deskclock")
+        private val CLOCK_PACKAGES = setOf(
+            "com.google.android.deskclock",
+            "com.android.deskclock",
+            "com.customos.clock",
+        )
+        private val ALARM_PACKAGES = setOf(
+            "com.google.android.deskclock",
+            "com.android.deskclock",
+            "com.customos.clock",
+        )
 
         private const val GOOGLE_PACKAGE = "com.google.android.googlequicksearchbox"
         private val SPORTS_PACKAGES = setOf(
@@ -77,8 +85,15 @@ constructor(
         private const val NOW_PLAYING_PACKAGE = "com.google.android.as"
         private const val NOW_PLAYING_CHANNEL = "ambientmusic"
 
-        private val RECORDER_PACKAGES =
-            setOf("com.google.android.apps.recorder", "com.android.soundrecorder")
+        private val RECORDER_PACKAGES = setOf(
+            "com.google.android.apps.recorder",
+            "com.android.soundrecorder",
+            "com.customos.recorder",
+        )
+
+        private val DIALER_PACKAGES = setOf("com.customos.dialer")
+
+        private val PROMOTED_ONGOING_PACKAGES = setOf("com.customos.updater")
 
         private val SUPPRESSED_PACKAGES: Set<String> = buildSet {
             addAll(CLOCK_PACKAGES)
@@ -248,7 +263,14 @@ constructor(
                     val hasLap = actionLabels.any { it.contains("lap") }
                     val isCountDown = extras.getBoolean("android.chronometerCountDown", false)
 
-                    val isStopwatch = hasStopwatchIntent || channelId.contains("stopwatch") || hasLap
+                    val isCombinedChannel = channelId == "timer_stopwatch"
+                    val titleLower = extras.getText("android.title")?.lowercase() ?: ""
+                    val isStopwatch = hasStopwatchIntent ||
+                        (!isCombinedChannel && channelId.contains("stopwatch")) ||
+                        (isCombinedChannel &&
+                            !titleLower.contains("timer") &&
+                            !titleLower.contains("temporizador")) ||
+                        hasLap
                     val isTimer = !isStopwatch && (
                         hasTimerIntent ||
                             channelId.contains("timer") ||
@@ -279,7 +301,7 @@ constructor(
                         extras.containsKey(Notification.EXTRA_ANSWER_INTENT) ||
                             extras.containsKey(Notification.EXTRA_DECLINE_INTENT) ||
                             extras.containsKey(Notification.EXTRA_HANG_UP_INTENT)
-                    if (isCallStyle) {
+                    if (isCallStyle || (pkg in DIALER_PACKAGES && sbn.isOngoing)) {
                         if ("call" !in disabledTypes) handleCallNotification(sbn, extras)
                         return
                     }
@@ -290,14 +312,22 @@ constructor(
                     sbn.notification?.extras?.containsKey(
                         Notification.EXTRA_MEDIA_SESSION
                     ) == true
-                if (sbn.isOngoing && !isMedia && "audio_recording" !in disabledTypes) {
+                if (
+                    sbn.isOngoing &&
+                        !isMedia &&
+                        pkg != "com.android.systemui" &&
+                        "audio_recording" !in disabledTypes
+                ) {
                     val actionIntentMap = allActions.associateWith { actionIntentString(it) }
                     val iconResMap = allActions.associateWith { actionIconResName(it, pkg)?.lowercase() }
                     val recActions = allActions.filter { a ->
                         val intent = actionIntentMap[a]
                         val icon = iconResMap[a] ?: ""
                         when {
-                            intent == "STOP" || intent == "PAUSE" || intent == "RESUME" -> true
+                            intent == "STOP" || intent == "PAUSE" || intent == "RESUME" ||
+                                intent == CustomRecorderActions.STOP ||
+                                intent == CustomRecorderActions.PAUSE ||
+                                intent == CustomRecorderActions.RESUME -> true
                             icon.matchesMaterial(MaterialIconSet.Stop) -> true
                             icon.matchesMaterial(MaterialIconSet.Pause) -> true
                             icon.matchesMaterial(MaterialIconSet.Play) -> true
@@ -309,12 +339,19 @@ constructor(
                     }
                     val hasStop = recActions.any { a ->
                         actionIntentMap[a] == "STOP" ||
+                            actionIntentMap[a] == CustomRecorderActions.STOP ||
                             (iconResMap[a] ?: "").matchesMaterial(MaterialIconSet.Stop) ||
                             (a.title?.toString()?.lowercase() ?: "").contains("stop")
                     }
                     if (hasStop && recActions.size >= 2) {
-                        val hasResumeAction = recActions.any { actionIntentMap[it] == "RESUME" }
-                        val hasPauseAction = recActions.any { actionIntentMap[it] == "PAUSE" }
+                        val hasResumeAction = recActions.any {
+                            actionIntentMap[it] == "RESUME" ||
+                                actionIntentMap[it] == CustomRecorderActions.RESUME
+                        }
+                        val hasPauseAction = recActions.any {
+                            actionIntentMap[it] == "PAUSE" ||
+                                actionIntentMap[it] == CustomRecorderActions.PAUSE
+                        }
                         val isPaused = when {
                             hasResumeAction -> true
                             hasPauseAction -> false
@@ -714,8 +751,12 @@ constructor(
                 null
             }
 
-        val hasPauseIntent = actionIntents.any { it == DeskClockActions.PAUSE_TIMER }
-        val hasStartIntent = actionIntents.any { it == DeskClockActions.START_TIMER }
+        val hasPauseIntent = actionIntents.any {
+            it == DeskClockActions.PAUSE_TIMER || it == CustomClockActions.PAUSE
+        }
+        val hasStartIntent = actionIntents.any {
+            it == DeskClockActions.START_TIMER || it == CustomClockActions.RESUME
+        }
         val isPaused = when {
             hasStartIntent -> true
             hasPauseIntent -> false
@@ -798,8 +839,12 @@ constructor(
                 null
             }
 
-        val hasPauseIntent = actionIntents.any { it == DeskClockActions.PAUSE_STOPWATCH }
-        val hasStartIntent = actionIntents.any { it == DeskClockActions.START_STOPWATCH }
+        val hasPauseIntent = actionIntents.any {
+            it == DeskClockActions.PAUSE_STOPWATCH || it == CustomClockActions.PAUSE
+        }
+        val hasStartIntent = actionIntents.any {
+            it == DeskClockActions.START_STOPWATCH || it == CustomClockActions.RESUME
+        }
         val hasLapIntent = actionIntents.any { it == DeskClockActions.LAP_STOPWATCH }
         val isRunning = when {
             hasPauseIntent || hasLapIntent -> true
@@ -1001,11 +1046,25 @@ constructor(
         const val ALARM_DISMISS = "com.android.deskclock.ALARM_DISMISS"
     }
 
+    private object CustomClockActions {
+        const val PAUSE = "com.customos.clock.ACTION_TS_PAUSE"
+        const val RESUME = "com.customos.clock.ACTION_TS_RESUME"
+        const val STOP = "com.customos.clock.ACTION_TS_STOP"
+    }
+
+    private object CustomRecorderActions {
+        const val STOP = "com.customos.recorder.STOP"
+        const val PAUSE = "com.customos.recorder.PAUSE"
+        const val RESUME = "com.customos.recorder.RESUME"
+    }
+
     private fun String.matchesMaterial(set: MaterialIconSet): Boolean =
         set.patterns.any { this.contains(it) }
 
     private fun isPromotable(sbn: StatusBarNotification, extras: Bundle): Boolean {
         val notification = sbn.notification ?: return false
+
+        if (sbn.packageName in PROMOTED_ONGOING_PACKAGES) return true
 
         if (notification.flags and Notification.FLAG_PROMOTED_ONGOING != 0) return true
 

@@ -103,6 +103,7 @@ public class ScreenMediaRecorder {
     private final Handler mHandler;
     private final int mDisplayId;
     private final AtomicBoolean mIsStarted = new AtomicBoolean();
+    private final AtomicBoolean mIsPaused = new AtomicBoolean();
 
     private int mMaxRefreshRate;
     private String mAvcProfileLevel;
@@ -377,7 +378,45 @@ public class ScreenMediaRecorder {
         mStartTimeMillis = System.currentTimeMillis();
         mListener.onStarted();
         recordInternalAudio();
+        mIsPaused.set(false);
         mIsStarted.set(true);
+    }
+
+    /**
+     * Pause screen recording
+     */
+    public void pause() {
+        if (mIsStarted.get() && mMediaRecorder != null && mIsPaused.compareAndSet(false, true)) {
+            try {
+                mMediaRecorder.pause();
+                Log.d(TAG, "pause recording");
+            } catch (IllegalStateException e) {
+                mIsPaused.set(false);
+                Log.e(TAG, "Failed to pause recording", e);
+            }
+        }
+    }
+
+    /**
+     * Resume screen recording
+     */
+    public void resume() {
+        if (mIsStarted.get() && mMediaRecorder != null && mIsPaused.compareAndSet(true, false)) {
+            try {
+                mMediaRecorder.resume();
+                Log.d(TAG, "resume recording");
+            } catch (IllegalStateException e) {
+                mIsPaused.set(true);
+                Log.e(TAG, "Failed to resume recording", e);
+            }
+        }
+    }
+
+    /**
+     * Check if screen recording is currently paused
+     */
+    public boolean isPaused() {
+        return mIsPaused.get();
     }
 
     /**
@@ -385,6 +424,7 @@ public class ScreenMediaRecorder {
      */
     public void end(@StopReason int stopReason) throws IOException {
         if (mIsStarted.compareAndSet(true, false)) {
+            mIsPaused.set(false);
             Closer closer = new Closer();
 
             // MediaRecorder might throw RuntimeException if stopped immediately after starting

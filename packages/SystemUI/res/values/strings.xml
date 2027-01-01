@@ -378,6 +378,12 @@
     <!-- Label for notification that the user can tap to stop and save the screen recording [CHAR LIMIT=NONE] -->
     <!-- Label for notification action to stop and save the screen recording [CHAR LIMIT=35] -->
     <string name="screenrecord_stop_label">Stop</string>
+    <!-- Label for notification action to pause the screen recording [CHAR LIMIT=35] -->
+    <string name="screenrecord_pause_label">Pause</string>
+    <!-- Label for notification action to resume the screen recording [CHAR LIMIT=35] -->
+    <string name="screenrecord_resume_label">Resume</string>
+    <!-- Notification text displayed when screen recording is paused [CHAR LIMIT=100] -->
+    <string name="screenrecord_paused_title">Recording paused</string>
     <!-- Content description for a button that stops screen recording [CHAR LIMIT=NONE] -->
     <string name="screenrecord_stop_description">Stop recording</string>
     <!-- Content description for a button that starts screen recording [CHAR LIMIT=NONE] -->

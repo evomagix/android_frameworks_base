@@ -48,6 +48,20 @@ fun Notification.Action.classify(context: Context, packageName: String): Notific
         "com.android.deskclock.action.ADD_MINUTE_TIMER" -> return NotificationActionType.ADD_MINUTE
         "com.android.deskclock.ALARM_SNOOZE" -> return NotificationActionType.SNOOZE
         "com.android.deskclock.ALARM_DISMISS" -> return NotificationActionType.DISMISS
+        "com.customos.clock.ACTION_TS_PAUSE",
+        "com.customos.recorder.PAUSE",
+        "com.customos.updater.ACTION_PAUSE_DOWNLOAD",
+        "com.customos.updater.ACTION_SUSPEND_INSTALL" -> return NotificationActionType.PAUSE
+        "com.customos.clock.ACTION_TS_RESUME",
+        "com.customos.recorder.RESUME",
+        "com.customos.updater.ACTION_RESUME_DOWNLOAD",
+        "com.customos.updater.ACTION_RESUME_INSTALL" -> return NotificationActionType.RESUME
+        "com.customos.clock.ACTION_TS_STOP",
+        "com.customos.recorder.STOP",
+        "com.customos.updater.ACTION_CANCEL_DOWNLOAD",
+        "com.customos.updater.ACTION_CANCEL_INSTALL",
+        "com.customos.dialer.ACTION_HANGUP" -> return NotificationActionType.STOP
+        "com.customos.dialer.ACTION_DECLINE" -> return NotificationActionType.DISMISS
     }
 
     val iconResName: String? = run {

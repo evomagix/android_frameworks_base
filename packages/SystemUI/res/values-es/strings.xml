@@ -149,6 +149,9 @@
     <string name="screenrecord_ongoing_screen_and_audio" msgid="5351133763125180920">"Grabando pantalla y audio"</string>
     <string name="screenrecord_taps_label" msgid="1595690528298857649">"Mostrar toques de pantalla"</string>
     <string name="screenrecord_stop_label" msgid="72699670052087989">"Detener"</string>
+    <string name="screenrecord_pause_label">"Pausar"</string>
+    <string name="screenrecord_resume_label">"Reanudar"</string>
+    <string name="screenrecord_paused_title">"Grabación en pausa"</string>
     <string name="screenrecord_stop_description" msgid="4656717003438764637">"Detener grabación"</string>
     <string name="screenrecord_start_description" msgid="8173864933793754995">"Iniciar grabación"</string>
     <string name="screenrecord_share_label" msgid="5025590804030086930">"Compartir"</string>
