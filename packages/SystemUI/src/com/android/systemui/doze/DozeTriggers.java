@@ -258,7 +258,14 @@ public class DozeTriggers implements DozeMachine.Part {
             return;
         }
         mNotificationPulseTime = SystemClock.elapsedRealtime();
-        if (!mConfig.pulseOnNotificationEnabled(mSelectedUserInteractor.getSelectedUserId())) {
+        boolean edgeEnabled = false;
+        try {
+            edgeEnabled = android.provider.Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(), "custom_edge_lighting", 1,
+                    android.os.UserHandle.USER_CURRENT) == 1;
+        } catch (Exception ignored) { }
+        if (!mConfig.pulseOnNotificationEnabled(mSelectedUserInteractor.getSelectedUserId())
+                && !edgeEnabled) {
             runIfNotNull(onPulseSuppressedListener);
             mDozeLog.tracePulseDropped("pulseOnNotificationsDisabled");
             return;
@@ -271,11 +278,16 @@ public class DozeTriggers implements DozeMachine.Part {
         }
         requestPulse(DozeLog.PULSE_REASON_NOTIFICATION, false /* performedProxCheck */,
                 onPulseSuppressedListener);
-        try {
-            android.content.Intent edgeIntent = new android.content.Intent("org.custom.action.EDGE_LIGHTING_PULSE")
-                    .setPackage(mContext.getPackageName());
-            mContext.sendBroadcastAsUser(edgeIntent, android.os.UserHandle.SYSTEM);
-        } catch (Exception ignored) { }
+        if (edgeEnabled) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    android.content.Intent edgeIntent =
+                            new android.content.Intent("org.custom.action.EDGE_LIGHTING_PULSE")
+                                    .setPackage(mContext.getPackageName());
+                    mContext.sendBroadcastAsUser(edgeIntent, android.os.UserHandle.SYSTEM);
+                } catch (Exception ignored) { }
+            }, 220L);
+        }
         mDozeLog.traceNotificationPulse();
     }
 

@@ -518,10 +518,10 @@ public class NotificationShadeWindowView extends WindowRootView {
         boolean keepAnimating = false;
         if (mEdgePulseStartMs > 0L) {
             long elapsed = android.os.SystemClock.uptimeMillis() - mEdgePulseStartMs;
-            if (elapsed < 1800L) {
-                float phase = (elapsed % 900L) / 900f;
-                int alpha = Math.max(0, Math.min(255, (int) ((1.0f - (elapsed / 1800f))
-                        * (0.5f + 0.5f * Math.sin(phase * Math.PI * 2.0)) * 235f)));
+            if (elapsed < 2600L) {
+                float phase = (elapsed % 1300L) / 1300f;
+                int alpha = Math.max(0, Math.min(255, (int) ((1.0f - (elapsed / 2600f))
+                        * (0.5f + 0.5f * Math.sin(phase * Math.PI * 2.0)) * 245f)));
                 if (mEdgeStyle == 1 && getWidth() > 0 && getHeight() > 0) {
                     if (mEdgeRainbowShader == null
                             || mEdgeShaderW != getWidth() || mEdgeShaderH != getHeight()) {
@@ -532,7 +532,7 @@ public class NotificationShadeWindowView extends WindowRootView {
                                 new int[]{0xFF38BDF8, 0xFFA855F7, 0xFFEC4899, 0xFFF59E0B, 0xFF34D399, 0xFF38BDF8},
                                 null);
                     }
-                    mEdgeRainbowMatrix.setRotate((elapsed / 1800f) * 360f,
+                    mEdgeRainbowMatrix.setRotate((elapsed / 2600f) * 360f,
                             mEdgeShaderW * 0.5f, mEdgeShaderH * 0.5f);
                     mEdgeRainbowShader.setLocalMatrix(mEdgeRainbowMatrix);
                     mEdgePaint.setShader(mEdgeRainbowShader);
