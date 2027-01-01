@@ -202,6 +202,20 @@ constructor(
 
         actionsCallback.provideActionButton(
             ActionButtonAppearance(
+                AppCompatResources.getDrawable(context, R.drawable.ic_screenshot_pin),
+                null,
+                context.resources.getString(R.string.screenshot_pin_description),
+            ),
+            showDuringEntrance = true,
+        ) {
+            debugLog(LogConfig.DEBUG_ACTIONS) { "Pin tapped" }
+            onDeferrableActionTapped { result ->
+                PinnedScreenshotOverlay.show(context, result.uri)
+            }
+        }
+
+        actionsCallback.provideActionButton(
+            ActionButtonAppearance(
                 AppCompatResources.getDrawable(context, R.drawable.ic_screenshot_delete),
                 null,
                 context.resources.getString(R.string.screenshot_delete_description),

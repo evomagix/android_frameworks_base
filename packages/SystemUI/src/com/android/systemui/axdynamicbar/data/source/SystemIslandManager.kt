@@ -18,6 +18,9 @@ import android.os.Handler
 import android.os.PersistableBundle
 import android.os.Process
 import android.os.UserHandle
+import android.provider.Settings
+import java.util.Locale
+import kotlin.math.abs
 import android.util.Log
 import android.util.Size
 import androidx.core.content.FileProvider
@@ -616,7 +619,7 @@ constructor(
                                     level = snap.level,
                                     isWireless = batteryController.isWirelessCharging,
                                     isPowerSave = snap.isPowerSave,
-                                    timeRemaining = snap.timeEst,
+                                    timeRemaining = formatChargingStatus(snap.timeEst),
                                 )
                             _chargingEvent.value = event
                             onChargingStarted?.invoke(event)
@@ -625,7 +628,7 @@ constructor(
                                 _chargingEvent.value?.copy(
                                     level = snap.level ?: _chargingEvent.value?.level ?: 0,
                                     isPowerSave = snap.isPowerSave,
-                                    timeRemaining = snap.timeEst,
+                                    timeRemaining = formatChargingStatus(snap.timeEst),
                                 )
                         } else if (!snap.isCharging && wasChargingBefore) {
                             chargingDismissed = false
@@ -962,6 +965,51 @@ constructor(
             historyLoadedForUser = state.userId
         }
         if (needsPersist) schedulePersist(state)
+    }
+
+    private fun formatChargingStatus(timeEst: String?): String? {
+        val cr = context.contentResolver
+        val bypassManual =
+            runCatching {
+                Settings.Secure.getIntForUser(
+                    cr,
+                    "custom_bypass_charging",
+                    0,
+                    UserHandle.USER_CURRENT,
+                ) == 1
+            }.getOrDefault(false)
+        val bypassGame =
+            runCatching {
+                Settings.Secure.getIntForUser(
+                    cr,
+                    "custom_bypass_charging_game_active",
+                    0,
+                    UserHandle.USER_CURRENT,
+                ) == 1
+            }.getOrDefault(false)
+        if (bypassManual || bypassGame) {
+            return "Bypass Charging"
+        }
+        val watts = readLiveChargingWatts()
+        val wattStr = if (watts >= 0.8f) String.format(Locale.US, "%.1f W", watts) else null
+        return when {
+            wattStr != null && !timeEst.isNullOrBlank() -> "$wattStr · $timeEst"
+            wattStr != null -> wattStr
+            else -> timeEst
+        }
+    }
+
+    private fun readLiveChargingWatts(): Float {
+        return try {
+            val bm = context.getSystemService(BatteryManager::class.java) ?: return 0f
+            val microAmps = abs(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW))
+            val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val milliVolts = sticky?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            if (microAmps <= 0 || milliVolts <= 0) return 0f
+            (microAmps / 1_000_000f) * (milliVolts / 1_000f)
+        } catch (_: Throwable) {
+            0f
+        }
     }
 
     private data class ChargingSnapshot(

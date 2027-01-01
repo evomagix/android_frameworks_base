@@ -106,6 +106,7 @@
     <string name="screenshot_copy_description" msgid="2890150686381938858">"Botón para copiar la captura de pantalla en el portapapeles"</string>
     <string name="screenshot_edit_label" msgid="8754981973544133050">"Editar"</string>
     <string name="screenshot_edit_description" msgid="7802378587672433507">"Botón Editar captura de pantalla"</string>
+    <string name="screenshot_pin_description">"Fijar captura en pantalla"</string>
     <string name="screenshot_share_label" msgid="1653061117238861559">"Compartir"</string>
     <string name="screenshot_share_description" msgid="2654362001720033972">"Botón Compartir captura de pantalla"</string>
     <string name="screenshot_scroll_label" msgid="2930198809899329367">"Capturar más"</string>
