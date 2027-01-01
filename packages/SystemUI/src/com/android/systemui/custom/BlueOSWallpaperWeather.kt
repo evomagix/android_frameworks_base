@@ -10,7 +10,11 @@
 
 package com.android.systemui.custom
 
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BlendMode
@@ -74,6 +78,7 @@ class BlueOSWallpaperWeather(
     private var effectKind = NONE
     private var visible = false
     private var screenOn = true
+    private var keyguardLocked = false
     private var running = false
     private var lastFrame = 0L
     private var t = 0f
@@ -109,11 +114,39 @@ class BlueOSWallpaperWeather(
             val d = context.display ?: return
             if (id != d.displayId) return
             val on = d.state == Display.STATE_ON
-            if (on == screenOn) return
+            val locked = queryKeyguardLocked()
+            val changed = (on != screenOn) || (locked != keyguardLocked)
+            if (!changed) return
             screenOn = on
+            val unlockedNow = keyguardLocked && !locked
+            keyguardLocked = locked
             updateRunning()
+            if (unlockedNow || (!running && visible)) {
+                render(::drawFrame)
+            }
         }
     }
+
+    private val keyguardReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            handler.post {
+                val locked = when (action) {
+                    Intent.ACTION_USER_PRESENT -> false
+                    else -> queryKeyguardLocked()
+                }
+                if (locked == keyguardLocked) return@post
+                keyguardLocked = locked
+                updateRunning()
+                if (!keyguardLocked && visible) {
+                    render(::drawFrame)
+                }
+            }
+        }
+    }
+
+    private fun queryKeyguardLocked(): Boolean =
+        context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
     override fun weatherUpdated() {
         handler.post {
@@ -133,7 +166,14 @@ class BlueOSWallpaperWeather(
         OmniJawsClient.get().addObserver(context, this)
         context.getSystemService(DisplayManager::class.java)
             ?.registerDisplayListener(displayListener, handler)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        context.registerReceiver(keyguardReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         handler.post {
+            keyguardLocked = queryKeyguardLocked()
             if (wanted) {
                 OmniJawsClient.get().queryWeather(context)
             }
@@ -144,6 +184,7 @@ class BlueOSWallpaperWeather(
     fun detach() {
         runCatching { cr.unregisterContentObserver(settingsObserver) }
         runCatching { OmniJawsClient.get().removeObserver(context, this) }
+        runCatching { context.unregisterReceiver(keyguardReceiver) }
         context.getSystemService(DisplayManager::class.java)
             ?.unregisterDisplayListener(displayListener)
         handler.post {
@@ -189,7 +230,13 @@ class BlueOSWallpaperWeather(
     fun setVisible(v: Boolean) {
         handler.post {
             visible = v
+            val locked = queryKeyguardLocked()
+            val lockChanged = locked != keyguardLocked
+            keyguardLocked = locked
             updateRunning()
+            if (visible && !keyguardLocked && lockChanged) {
+                render(::drawFrame)
+            }
         }
     }
 
@@ -199,7 +246,7 @@ class BlueOSWallpaperWeather(
 
     fun drawInto(canvas: Canvas): Boolean {
         synchronized(lock) {
-            if (sharp == null || effect == null) return false
+            if (sharp == null || effect == null || !keyguardLocked) return false
             drawFrame(canvas)
             return true
         }
@@ -350,7 +397,7 @@ class BlueOSWallpaperWeather(
 
     private fun updateRunning() {
         val busy = synchronized(lock) { effect != null }
-        setRunning(visible && screenOn && busy)
+        setRunning(visible && screenOn && keyguardLocked && busy)
     }
 
     private fun setRunning(want: Boolean) {
@@ -402,7 +449,7 @@ class BlueOSWallpaperWeather(
         val h = canvas.height
         dst.set(0, 0, w, h)
         val e = effect
-        if (e == null) {
+        if (e == null || !keyguardLocked) {
             canvas.drawBitmap(cur, null, dst, picPaint)
             return@synchronized
         }
