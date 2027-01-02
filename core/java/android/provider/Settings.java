@@ -20334,6 +20334,49 @@ public final class Settings {
             return getStringForUser(resolver, name, resolver.getUserId());
         }
 
+        private static final ThreadLocal<Boolean> sCheckingHideDev =
+                ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+        private static boolean shouldHideDevSetting(ContentResolver resolver, String name) {
+            if (resolver == null || name == null) {
+                return false;
+            }
+            if (!DEVELOPMENT_SETTINGS_ENABLED.equals(name)
+                    && !ADB_ENABLED.equals(name)
+                    && !"adb_wifi_enabled".equals(name)) {
+                return false;
+            }
+            if (Boolean.TRUE.equals(sCheckingHideDev.get())) {
+                return false;
+            }
+            String pkg = ActivityThread.currentPackageName();
+            if (pkg == null || pkg.isEmpty()
+                    || "android".equals(pkg)
+                    || "com.android.settings".equals(pkg)
+                    || "com.android.systemui".equals(pkg)
+                    || "com.customos.settings".equals(pkg)) {
+                return false;
+            }
+            sCheckingHideDev.set(Boolean.TRUE);
+            try {
+                String list = Settings.Secure.getStringForUser(
+                        resolver, "custom_hide_dev_packages", UserHandle.myUserId());
+                if (list == null || list.isEmpty()) {
+                    return false;
+                }
+                for (String entry : list.split(",")) {
+                    if (pkg.equals(entry.trim())) {
+                        return true;
+                    }
+                }
+                return false;
+            } catch (Throwable ignored) {
+                return false;
+            } finally {
+                sCheckingHideDev.set(Boolean.FALSE);
+            }
+        }
+
         /** @hide */
         @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
         public static String getStringForUser(ContentResolver resolver, String name,
@@ -20351,6 +20394,9 @@ public final class Settings {
             if (Secure.isDevOrAdbKey(name)
                     && Secure.shouldHideSettingForCaller(
                             resolver, Secure.SPOOF_HIDE_DEV_APPS, userHandle)) {
+                return "0";
+            }
+            if (shouldHideDevSetting(resolver, name)) {
                 return "0";
             }
             return sNameValueCache.getStringForUser(resolver, name, userHandle);

@@ -33,11 +33,15 @@ import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
 import android.telephony.TelephonyManager;
 import android.util.Slog;
 import android.view.KeyEvent;
+import android.view.WindowManager;
+
+import com.android.internal.util.ScreenshotHelper;
 
 public final class CustomSystemTweaksController {
     private static final String TAG = "CustomSystemTweaks";
@@ -57,10 +61,15 @@ public final class CustomSystemTweaksController {
     public static final String KEY_FLASH_ON_CALL_MODE = "custom_flash_on_call_mode";
     public static final String KEY_FLASH_ON_CALL_IGNORE_DND = "custom_flash_on_call_ignore_dnd";
     public static final String KEY_FLASH_ON_CALL_RATE = "custom_flash_on_call_rate";
+    public static final String KEY_SHAKE_GESTURE_ACTION = "custom_shake_gesture_action";
 
     private static final long POCKET_CHECK_TIMEOUT_MS = 600L;
     private static final long FLIP_DND_CONFIRM_MS = 1200L;
     private static final long FLASH_MAX_DURATION_MS = 60_000L;
+    private static final float SHAKE_ACCEL_THRESHOLD = 22.0f;
+    private static final long SHAKE_SPIKE_MIN_GAP_MS = 120L;
+    private static final long SHAKE_WINDOW_MS = 600L;
+    private static final long SHAKE_COOLDOWN_MS = 1500L;
 
     private final Context mContext;
     private final Context mAttributedContext;
@@ -74,6 +83,11 @@ public final class CustomSystemTweaksController {
     private boolean mFlipFaceDownPending;
     private boolean mFlipDndActive;
     private int mFlipPrevFilter = NotificationManager.INTERRUPTION_FILTER_ALL;
+    private boolean mShakeListenerActive;
+    private int mShakeAction;
+    private long mLastShakeSpikeMs;
+    private long mLastShakeTriggerMs;
+    private boolean mShakeTorchOn;
     private ClipboardManager mClipboardManager;
 
     private boolean mAdaptivePaused;
@@ -141,6 +155,44 @@ public final class CustomSystemTweaksController {
                     restoreFlipDnd();
                 }
             }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        }
+    };
+
+    private final SensorEventListener mShakeListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent event) {
+            if (mShakeAction <= 0 || event == null || event.values == null
+                    || event.values.length < 3) {
+                return;
+            }
+            float x = event.values[0];
+            float y = event.values[1];
+            float z = event.values[2];
+            double magnitude = Math.sqrt(x * x + y * y + z * z);
+            if (magnitude <= SHAKE_ACCEL_THRESHOLD) {
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            if (now - mLastShakeTriggerMs < SHAKE_COOLDOWN_MS) {
+                return;
+            }
+            if (mLastShakeSpikeMs > 0L) {
+                long delta = now - mLastShakeSpikeMs;
+                if (delta < SHAKE_SPIKE_MIN_GAP_MS) {
+                    return;
+                }
+                if (delta <= SHAKE_WINDOW_MS) {
+                    mLastShakeSpikeMs = 0L;
+                    mLastShakeTriggerMs = now;
+                    triggerShakeAction(mShakeAction);
+                    return;
+                }
+            }
+            mLastShakeSpikeMs = now;
         }
 
         @Override
@@ -270,14 +322,17 @@ public final class CustomSystemTweaksController {
                 scheduleWifiTimeout();
                 updateAutoRebootAlarm();
                 updateFlipToDndRegistration();
+                updateShakeGestureRegistration();
             }
         };
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_BT_TIMEOUT), false, observer, UserHandle.USER_ALL);
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_WIFI_TIMEOUT), false, observer, UserHandle.USER_ALL);
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_AUTO_REBOOT_HOURS), false, observer, UserHandle.USER_ALL);
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_FLIP_TO_DND), false, observer, UserHandle.USER_ALL);
+        cr.registerContentObserver(Settings.Secure.getUriFor(KEY_SHAKE_GESTURE_ACTION), false, observer, UserHandle.USER_ALL);
         scheduleWifiTimeout();
         updateFlipToDndRegistration();
+        updateShakeGestureRegistration();
 
         mClipboardManager = mContext.getSystemService(ClipboardManager.class);
         if (mClipboardManager != null) {
@@ -439,6 +494,76 @@ public final class CustomSystemTweaksController {
                 Slog.i(TAG, "Flip-to-Shhh restored interruption filter");
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    private void updateShakeGestureRegistration() {
+        int action = Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), KEY_SHAKE_GESTURE_ACTION, 0,
+                UserHandle.USER_CURRENT);
+        mShakeAction = action;
+        if (action > 0 && !mShakeListenerActive) {
+            if (mSensorManager == null) {
+                mSensorManager = mContext.getSystemService(SensorManager.class);
+            }
+            if (mSensorManager != null) {
+                if (mAccelSensor == null) {
+                    mAccelSensor = mSensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+                }
+                if (mAccelSensor != null) {
+                    mShakeListenerActive = mSensorManager.registerListener(
+                            mShakeListener,
+                            mAccelSensor,
+                            SensorManager.SENSOR_DELAY_UI,
+                            mHandler);
+                }
+            }
+        } else if (action <= 0 && mShakeListenerActive) {
+            if (mSensorManager != null) {
+                try {
+                    mSensorManager.unregisterListener(mShakeListener);
+                } catch (Throwable ignored) {
+                }
+            }
+            mShakeListenerActive = false;
+            mLastShakeSpikeMs = 0L;
+        }
+    }
+
+    private void triggerShakeAction(int action) {
+        try {
+            Vibrator vib = mContext.getSystemService(Vibrator.class);
+            if (vib != null && vib.hasVibrator()) {
+                vib.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE));
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            switch (action) {
+                case 1:
+                    stopFlashOnCall();
+                    mShakeTorchOn = !mShakeTorchOn;
+                    setRearTorch(mShakeTorchOn);
+                    Slog.i(TAG, "Shake gesture toggled flashlight=" + mShakeTorchOn);
+                    break;
+                case 2: {
+                    Intent camIntent = new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+                    camIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    mContext.startActivityAsUser(camIntent, UserHandle.CURRENT);
+                    Slog.i(TAG, "Shake gesture launched camera");
+                    break;
+                }
+                case 3:
+                    new ScreenshotHelper(mContext).takeScreenshot(
+                            WindowManager.ScreenshotSource.SCREENSHOT_OTHER, mHandler, null);
+                    Slog.i(TAG, "Shake gesture triggered screenshot");
+                    break;
+                default:
+                    break;
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "Shake gesture action " + action + " failed", t);
         }
     }
 

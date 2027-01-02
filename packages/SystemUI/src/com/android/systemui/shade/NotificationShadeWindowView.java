@@ -152,6 +152,17 @@ public class NotificationShadeWindowView extends WindowRootView {
     private final android.graphics.Paint mTouchGlowPaint =
             new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
+    // Status Bar Live Lyrics (Evolution X)
+    private boolean mStatusBarLyricsEnabled = false;
+    private String mCurrentLyric = null;
+    private android.content.BroadcastReceiver mLyricsReceiver;
+    private final android.graphics.Paint mLyricsPillPaint =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Paint mLyricsBorderPaint =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.text.TextPaint mLyricsTextPaint =
+            new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
     public NotificationShadeWindowView(Context context, AttributeSet attrs) {
         super(context, attrs);
         setMotionEventSplittingEnabled(false);
@@ -160,6 +171,16 @@ public class NotificationShadeWindowView extends WindowRootView {
         mEdgePaint.setStrokeWidth(6.0f * density);
         mChargeWavePaint.setStyle(Paint.Style.STROKE);
         mChargeWavePaint.setStrokeWidth(14.0f * density);
+        mLyricsPillPaint.setStyle(Paint.Style.FILL);
+        mLyricsPillPaint.setColor(0xB8121418);
+        mLyricsBorderPaint.setStyle(Paint.Style.STROKE);
+        mLyricsBorderPaint.setStrokeWidth(1.0f * density);
+        mLyricsBorderPaint.setColor(0x33FFFFFF);
+        mLyricsTextPaint.setColor(0xF5FFFFFF);
+        mLyricsTextPaint.setTextSize(12.5f * density);
+        mLyricsTextPaint.setTypeface(
+                android.graphics.Typeface.create("sans-serif-medium",
+                        android.graphics.Typeface.NORMAL));
     }
 
     private int resolveCustomAccentColor(Context ctx) {
@@ -196,6 +217,11 @@ public class NotificationShadeWindowView extends WindowRootView {
                 cr, "custom_edge_volume_line", 1, android.os.UserHandle.USER_CURRENT) == 1;
         mTouchGlowEnabled = android.provider.Settings.Secure.getIntForUser(
                 cr, "custom_touch_glow", 0, android.os.UserHandle.USER_CURRENT) == 1;
+        mStatusBarLyricsEnabled = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_statusbar_lyrics_enabled", 0, android.os.UserHandle.USER_CURRENT) == 1;
+        if (!mStatusBarLyricsEnabled) {
+            mCurrentLyric = null;
+        }
         int resolvedAccent = resolveCustomAccentColor(ctx);
         mProgressLineAccentColor = resolvedAccent;
         mTouchGlowAccentColor = resolvedAccent;
@@ -242,12 +268,24 @@ public class NotificationShadeWindowView extends WindowRootView {
         return mIsBatteryCharging || mChargePulseStartMs > 0L || computeMediaProgressFraction() >= 0f;
     }
 
+    private boolean isStatusBarLyricsActive() {
+        if (!mStatusBarLyricsEnabled || mCurrentLyric == null || mCurrentLyric.isEmpty()) {
+            return false;
+        }
+        android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
+        if (pm != null && !pm.isInteractive()) {
+            return false;
+        }
+        return true;
+    }
+
     private boolean hasActiveCustomDraw() {
         return mEdgePulseStartMs > 0L
                 || mChargePulseStartMs > 0L
                 || mVolumeBarStartMs > 0L
                 || mTouchGlowStartMs > 0L
-                || isAmbientProgressLineActive();
+                || isAmbientProgressLineActive()
+                || isStatusBarLyricsActive();
     }
 
     private void updateCustomDrawState() {
@@ -530,6 +568,32 @@ public class NotificationShadeWindowView extends WindowRootView {
             cr.registerContentObserver(
                     android.provider.Settings.Secure.getUriFor("custom_monet_accent_color"),
                     false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_statusbar_lyrics_enabled"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+        }
+        if (mLyricsReceiver == null) {
+            mLyricsReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, android.content.Intent intent) {
+                    if (intent == null) return;
+                    String lyric = intent.getStringExtra("lyric");
+                    if (lyric != null) {
+                        lyric = lyric.trim();
+                    }
+                    if (!mStatusBarLyricsEnabled || lyric == null || lyric.isEmpty()) {
+                        mCurrentLyric = null;
+                    } else {
+                        mCurrentLyric = lyric;
+                    }
+                    updateCustomDrawState();
+                    invalidate();
+                }
+            };
+            getContext().registerReceiver(
+                    mLyricsReceiver,
+                    new android.content.IntentFilter("org.customos.action.LYRICS_UPDATE"),
+                    Context.RECEIVER_EXPORTED);
         }
         if (mSessionsListener == null) {
             mMediaCallback = new android.media.session.MediaController.Callback() {
@@ -575,6 +639,13 @@ public class NotificationShadeWindowView extends WindowRootView {
             } catch (IllegalArgumentException ignored) { }
             mEdgePulseReceiver = null;
         }
+        if (mLyricsReceiver != null) {
+            try {
+                getContext().unregisterReceiver(mLyricsReceiver);
+            } catch (IllegalArgumentException ignored) { }
+            mLyricsReceiver = null;
+        }
+        mCurrentLyric = null;
         if (mCustomScreenMediaReceiver != null) {
             try {
                 getContext().unregisterReceiver(mCustomScreenMediaReceiver);
@@ -872,6 +943,37 @@ public class NotificationShadeWindowView extends WindowRootView {
             } else {
                 mTouchGlowStartMs = 0L;
                 mTouchGlowPaint.setShader(null);
+            }
+        }
+        if (isStatusBarLyricsActive() && getWidth() > 0 && getHeight() > 0) {
+            float density = getResources().getDisplayMetrics().density;
+            float sideMargin = 16f * density;
+            float horizPad = 14f * density;
+            float vertPad = 5f * density;
+            float maxPillW = Math.max(0f, getWidth() - (sideMargin * 2f));
+            float maxTextW = Math.max(0f, maxPillW - (horizPad * 2f));
+            if (maxTextW > 1f) {
+                CharSequence ellipsized = android.text.TextUtils.ellipsize(
+                        mCurrentLyric, mLyricsTextPaint, maxTextW,
+                        android.text.TextUtils.TruncateAt.END);
+                String text = ellipsized != null ? ellipsized.toString() : "";
+                if (!text.isEmpty()) {
+                    float textW = mLyricsTextPaint.measureText(text);
+                    Paint.FontMetrics fm = mLyricsTextPaint.getFontMetrics();
+                    float textH = fm.descent - fm.ascent;
+                    float pillW = Math.min(maxPillW, textW + (horizPad * 2f));
+                    float pillH = textH + (vertPad * 2f);
+                    float left = (getWidth() - pillW) * 0.5f;
+                    float top = 44f * density;
+                    float right = left + pillW;
+                    float bottom = top + pillH;
+                    float radius = pillH * 0.5f;
+                    canvas.drawRoundRect(left, top, right, bottom, radius, radius, mLyricsPillPaint);
+                    canvas.drawRoundRect(left, top, right, bottom, radius, radius, mLyricsBorderPaint);
+                    float textX = left + (pillW - textW) * 0.5f;
+                    float textY = top + vertPad - fm.ascent;
+                    canvas.drawText(text, textX, textY, mLyricsTextPaint);
+                }
             }
         }
         if (keepAnimating) {
