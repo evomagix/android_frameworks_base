@@ -28,9 +28,11 @@ import android.app.ActivityTaskManager;
 import android.app.ActivityTaskManager.RootTaskInfo;
 import android.app.IActivityTaskManager;
 import android.app.TaskStackListener;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.database.ContentObserver;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -44,6 +46,8 @@ import android.os.PowerManager;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.os.Trace;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.EventLog;
 import android.util.IndentingPrintWriter;
 import android.util.MathUtils;
@@ -291,9 +295,13 @@ public class AutomaticBrightnessController {
     private final DisplayManagerFlags mDisplayManagerFlags;
 
     private static final long ONE_SHOT_BRIGHTNESS_DELAY_MILLIS = 1000;
+    private static final String SETTING_BRIGHTEN_RIGHT_AWAY = "custom_brighten_right_away";
+    private static final long BRIGHTEN_RIGHT_AWAY_WINDOW_MILLIS = 3000;
 
     private boolean mAutoBrightnessOneShot;
     private boolean mOneShotBrightnessScheduled;
+    private boolean mBrightenRightAway = true;
+    private long mScreenOnTimeMillis = -1;
     private final Runnable mStopOneShotLightSensor = this::stopOneShotLightSensor;
 
     private void stopOneShotLightSensor() {
@@ -397,6 +405,42 @@ public class AutomaticBrightnessController {
         if (userNits != BrightnessMappingStrategy.INVALID_NITS) {
             setScreenBrightnessByUser(userLux, getBrightnessFromNits(userNits));
         }
+
+        registerBrightenRightAwayObserver();
+    }
+
+    private void registerBrightenRightAwayObserver() {
+        final ContentResolver resolver = mContext != null ? mContext.getContentResolver() : null;
+        if (resolver == null) {
+            return;
+        }
+        updateBrightenRightAwaySetting();
+        resolver.registerContentObserver(
+                Settings.Secure.getUriFor(SETTING_BRIGHTEN_RIGHT_AWAY),
+                false,
+                new ContentObserver(mHandler) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        updateBrightenRightAwaySetting();
+                    }
+                },
+                UserHandle.USER_ALL);
+    }
+
+    private void updateBrightenRightAwaySetting() {
+        final ContentResolver resolver = mContext != null ? mContext.getContentResolver() : null;
+        if (resolver == null) {
+            return;
+        }
+        mBrightenRightAway = Settings.Secure.getIntForUser(
+                resolver, SETTING_BRIGHTEN_RIGHT_AWAY, 1, UserHandle.USER_CURRENT) != 0;
+    }
+
+    private boolean shouldBrightenRightAway() {
+        if (!mBrightenRightAway || mScreenOnTimeMillis < 0) {
+            return false;
+        }
+        return (mClock.uptimeMillis() - mScreenOnTimeMillis) <= BRIGHTEN_RIGHT_AWAY_WINDOW_MILLIS;
     }
 
     /**
@@ -474,7 +518,14 @@ public class AutomaticBrightnessController {
         mState = state;
         boolean changed = setBrightnessConfiguration(configuration, shouldResetShortTermModel);
         changed |= setDisplayPolicy(displayPolicy);
+        final int oldDisplayState = mDisplayState;
         mDisplayState = displayState;
+        if (Display.isOnState(displayState) && !Display.isOnState(oldDisplayState)) {
+            mScreenOnTimeMillis = mClock.uptimeMillis();
+            updateBrightenRightAwaySetting();
+        } else if (!Display.isOnState(displayState)) {
+            mScreenOnTimeMillis = -1;
+        }
         mUseNormalBrightnessForDoze = useNormalBrightnessForDoze;
         if (userChangedAutoBrightnessAdjustment) {
             changed |= setAutoBrightnessAdjustment(adjustment);
@@ -917,6 +968,9 @@ public class AutomaticBrightnessController {
             }
             earliestValidTime = mAmbientLightRingBuffer.getTime(i);
         }
+        if (shouldBrightenRightAway()) {
+            return earliestValidTime;
+        }
         return earliestValidTime + (isInIdleMode()
                 ? mBrighteningLightDebounceConfigIdle : mBrighteningLightDebounceConfig);
     }
@@ -979,9 +1033,14 @@ public class AutomaticBrightnessController {
         mSlowAmbientLux = calculateAmbientLux(time, mAmbientLightHorizonLong);
         mFastAmbientLux = calculateAmbientLux(time, mAmbientLightHorizonShort);
 
+        final boolean brightenRightAway = shouldBrightenRightAway()
+                && mFastAmbientLux >= mAmbientBrighteningThreshold
+                && mFastAmbientLux > mAmbientLux;
+
         if ((mSlowAmbientLux >= mAmbientBrighteningThreshold
                 && mFastAmbientLux >= mAmbientBrighteningThreshold
                 && nextBrightenTransition <= time)
+                || brightenRightAway
                 || (mSlowAmbientLux <= mAmbientDarkeningThreshold
                         && mFastAmbientLux <= mAmbientDarkeningThreshold
                         && nextDarkenTransition <= time)) {

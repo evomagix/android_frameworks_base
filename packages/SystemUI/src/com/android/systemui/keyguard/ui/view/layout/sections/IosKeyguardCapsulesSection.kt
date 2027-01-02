@@ -95,6 +95,10 @@ constructor(
 
     companion object {
         const val KEY_ENABLED = "ios_keyguard_capsules_enabled"
+        const val KEY_COLOR_MODE = "custom_ls_widgets_color_mode"
+        const val COLOR_MODE_DEFAULT = 0
+        const val COLOR_MODE_MONET_ACCENT = 1
+        const val COLOR_MODE_PURE_WHITE = 2
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -120,8 +124,20 @@ constructor(
                 updateConnectivity()
                 updateAlarm()
                 updateRinger()
+                refreshBatteryChipColor()
             }
             blueprintInteractor.get().refreshBlueprint()
+        }
+    }
+
+    private val colorModeObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            if (enabledFlow.value) {
+                updateConnectivity()
+                updateAlarm()
+                updateRinger()
+                refreshBatteryChipColor()
+            }
         }
     }
 
@@ -161,6 +177,12 @@ constructor(
                 enabledObserver,
                 UserHandle.USER_ALL,
             )
+            context.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(KEY_COLOR_MODE),
+                false,
+                colorModeObserver,
+                UserHandle.USER_ALL,
+            )
         }
     }
 
@@ -182,15 +204,67 @@ constructor(
     private fun Int.dp(): Int =
         (this * context.resources.displayMetrics.density + 0.5f).toInt()
 
+    private fun getColorMode(): Int {
+        return runCatching {
+            Settings.Secure.getIntForUser(
+                context.contentResolver,
+                KEY_COLOR_MODE,
+                COLOR_MODE_DEFAULT,
+                UserHandle.USER_CURRENT,
+            )
+        }.getOrDefault(COLOR_MODE_DEFAULT)
+    }
+
+    private fun resolveWidgetTint(active: Boolean): Int {
+        return when (getColorMode()) {
+            COLOR_MODE_MONET_ACCENT -> {
+                val accent = runCatching {
+                    context.getColor(android.R.color.system_accent1_200)
+                }.getOrElse {
+                    val tv = TypedValue()
+                    if (context.theme.resolveAttribute(android.R.attr.colorAccent, tv, true)) {
+                        tv.data
+                    } else {
+                        Color.WHITE
+                    }
+                }
+                if (active) accent
+                else Color.argb(180, Color.red(accent), Color.green(accent), Color.blue(accent))
+            }
+            COLOR_MODE_PURE_WHITE -> {
+                if (active) Color.WHITE else Color.argb(235, 255, 255, 255)
+            }
+            else -> {
+                if (active) Color.WHITE else Color.argb(175, 255, 255, 255)
+            }
+        }
+    }
+
+    private fun refreshBatteryChipColor() {
+        val chip = batteryChip ?: return
+        chip.setTextColor(resolveWidgetTint(active = true))
+        chip.background = createCapsuleDrawable(active = true)
+    }
+
     private fun createCapsuleDrawable(active: Boolean = true): Drawable {
+        val mode = getColorMode()
+        val strokeColor = when (mode) {
+            COLOR_MODE_MONET_ACCENT -> {
+                val accent = resolveWidgetTint(active = true)
+                Color.argb(if (active) 128 else 64, Color.red(accent), Color.green(accent), Color.blue(accent))
+            }
+            COLOR_MODE_PURE_WHITE -> {
+                if (active) Color.argb(140, 255, 255, 255) else Color.argb(72, 255, 255, 255)
+            }
+            else -> {
+                if (active) Color.argb(86, 255, 255, 255) else Color.argb(44, 255, 255, 255)
+            }
+        }
         val content = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 20.dp().toFloat()
             setColor(if (active) Color.argb(56, 255, 255, 255) else Color.argb(26, 255, 255, 255))
-            setStroke(
-                1.dp(),
-                if (active) Color.argb(86, 255, 255, 255) else Color.argb(44, 255, 255, 255),
-            )
+            setStroke(1.dp(), strokeColor)
         }
         val mask = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -228,7 +302,7 @@ constructor(
     private fun setCapsuleStyle(chip: TextView?, emoji: String, label: CharSequence, active: Boolean) {
         chip ?: return
         chip.setCompoundDrawablesRelative(null, null, null, null)
-        chip.setTextColor(if (active) Color.WHITE else Color.argb(175, 255, 255, 255))
+        chip.setTextColor(resolveWidgetTint(active))
         chip.background = createCapsuleDrawable(active)
         chip.text = "$emoji $label"
     }

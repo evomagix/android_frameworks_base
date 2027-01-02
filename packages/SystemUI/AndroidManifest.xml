@@ -666,6 +666,10 @@
         <receiver android:name=".screenshot.DeleteScreenshotReceiver"
             android:exported="false" />
 
+        <!-- CustomOS #11: Ephemeral screenshot 24h auto-delete receiver -->
+        <receiver android:name=".screenshot.EphemeralScreenshotReceiver"
+            android:exported="false" />
+
         <!-- Callback for invoking a smart action from the screenshot notification. -->
         <receiver android:name=".screenshot.SmartActionsReceiver"
                   android:exported="false"/>

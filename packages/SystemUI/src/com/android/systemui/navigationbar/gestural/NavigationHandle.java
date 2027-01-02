@@ -24,6 +24,7 @@ import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
+import android.os.PowerManager;
 import android.util.AttributeSet;
 import android.util.FloatProperty;
 import android.view.ContextThemeWrapper;
@@ -50,6 +51,29 @@ public class NavigationHandle extends View implements ButtonInterface {
 
     private ObjectAnimator mPulseAnimator = null;
     private float mPulseAnimationProgress;
+
+    // Periodic OLED burn-in protection (shifts handle gently by +/-1-2px every 60s)
+    private static final long BURN_IN_INTERVAL_MS = 60_000L;
+    private static final int[] BURN_IN_OFFSETS_X = {0, 1, 2, 1, 0, -1, -2, -1};
+    private static final int[] BURN_IN_OFFSETS_Y = {0, 1, 0, -1, -1, 0, 1, 0};
+    private final PowerManager mPowerManager;
+    private int mBurnInStep = 0;
+    private boolean mBurnInScheduled = false;
+    private final Runnable mBurnInRunnable = new Runnable() {
+        @Override
+        public void run() {
+            mBurnInScheduled = false;
+            if (!isAttachedToWindow()) {
+                return;
+            }
+            if (mPowerManager == null || mPowerManager.isInteractive()) {
+                mBurnInStep = (mBurnInStep + 1) % BURN_IN_OFFSETS_X.length;
+                setTranslationX(BURN_IN_OFFSETS_X[mBurnInStep]);
+                setTranslationY(BURN_IN_OFFSETS_Y[mBurnInStep]);
+            }
+            scheduleBurnInProtection();
+        }
+    };
 
     private static final FloatProperty<NavigationHandle> PULSE_ANIMATION_PROGRESS =
             new FloatProperty<>("pulseAnimationProgress") {
@@ -86,8 +110,50 @@ public class NavigationHandle extends View implements ButtonInterface {
         Context darkContext = new ContextThemeWrapper(context, dualToneDarkTheme);
         mLightColor = Utils.getColorAttrDefaultColor(lightContext, R.attr.homeHandleColor);
         mDarkColor = Utils.getColorAttrDefaultColor(darkContext, R.attr.homeHandleColor);
+        mPowerManager = context.getSystemService(PowerManager.class);
         mPaint.setAntiAlias(true);
         setFocusable(false);
+    }
+
+    private void scheduleBurnInProtection() {
+        if (!mBurnInScheduled && isAttachedToWindow() && isShown()) {
+            mBurnInScheduled = true;
+            postDelayed(mBurnInRunnable, BURN_IN_INTERVAL_MS);
+        }
+    }
+
+    private void cancelBurnInProtection(boolean resetTranslation) {
+        if (mBurnInScheduled) {
+            removeCallbacks(mBurnInRunnable);
+            mBurnInScheduled = false;
+        }
+        if (resetTranslation) {
+            mBurnInStep = 0;
+            setTranslationX(0f);
+            setTranslationY(0f);
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        scheduleBurnInProtection();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        cancelBurnInProtection(/* resetTranslation= */ true);
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        if (isVisible) {
+            scheduleBurnInProtection();
+        } else {
+            cancelBurnInProtection(/* resetTranslation= */ false);
+        }
     }
 
     @Override

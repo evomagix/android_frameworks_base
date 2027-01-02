@@ -920,6 +920,12 @@ public final class NotificationPanelViewController implements
     }
 
     private void updateQsExpandNotificationsAlpha() {
+        if (mQsController.isHideNotifsOnQuickExpandActive()) {
+            final float qsFrac = mQsController.computeExpansionFraction();
+            final float alpha = Math.max(0f, Math.min(1f, 1f - qsFrac * 2f));
+            mNotificationStackScrollLayoutController.setMaxAlphaForQsExpand(alpha);
+            return;
+        }
         mNotificationStackScrollLayoutController.setMaxAlphaForQsExpand(
                 mQsController.isExpandImmediate() && !mQsController.getFullyExpanded() ? 0f : 1f);
     }
@@ -969,6 +975,7 @@ public final class NotificationPanelViewController implements
                 cancel.recycle();
             }
             mQsController.setExpandImmediate(false);
+            mQsController.clearQuickExpandNotifsHidden();
             setShowShelfOnly(false);
             updateQsExpandNotificationsAlpha();
             mNotificationStackScrollLayoutController.cancelLongPress();

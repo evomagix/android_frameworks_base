@@ -98,6 +98,30 @@ constructor(
     private var udfpsController: UdfpsController? = null
     private var udfpsRadius: Float = -1f
 
+    private val isBiometricHaloEnabled: Boolean
+        get() =
+            Settings.Secure.getIntForUser(
+                context.contentResolver,
+                "custom_biometric_halo",
+                1,
+                UserHandle.USER_CURRENT,
+            ) == 1
+
+    private fun resolveBiometricHaloColor(): Int {
+        val customAccent =
+            Settings.Secure.getIntForUser(
+                context.contentResolver,
+                "custom_monet_accent_color",
+                0,
+                UserHandle.USER_CURRENT,
+            )
+        return if (customAccent != 0) {
+            customAccent
+        } else {
+            sysuiContext.getColor(android.R.color.system_accent1_400)
+        }
+    }
+
     private val isRippleEnabled: Boolean
         get() =
             Settings.System.getIntForUser(
@@ -219,7 +243,7 @@ constructor(
         val keyguardNotShowing = !keyguardStateController.isShowing
         val unlockNotAllowed =
             !keyguardUpdateMonitor.isUnlockingWithBiometricAllowed(biometricSourceType)
-        if (keyguardNotShowing || unlockNotAllowed || !isRippleEnabled) {
+        if (keyguardNotShowing || unlockNotAllowed || (!isRippleEnabled && !isBiometricHaloEnabled)) {
             Log.d(
                 TAG,
                 "not showing unlock ripple: keyguardNotShowing=$keyguardNotShowing " +
@@ -271,8 +295,18 @@ constructor(
     }
 
     private fun showUnlockedRipple(animation: Int = unlockAnimation) {
-        if (!isRippleEnabled) return
+        val haloEnabled = isBiometricHaloEnabled
+        if (!isRippleEnabled && !haloEnabled) return
         notificationShadeWindowController.setForcePluginOpen(true, this)
+
+        if (!isRippleEnabled) {
+            mView.startBiometricHalo(resolveBiometricHaloColor())
+            mView.postDelayed(
+                { notificationShadeWindowController.setForcePluginOpen(false, this) },
+                700L,
+            )
+            return
+        }
 
         Log.d(TAG, "playing unlock animation=$animation")
         val onEnd = Runnable { notificationShadeWindowController.setForcePluginOpen(false, this) }
@@ -294,6 +328,9 @@ constructor(
             )
         } else {
             mView.startUnlockedRipple(onEnd)
+        }
+        if (haloEnabled) {
+            mView.startBiometricHalo(resolveBiometricHaloColor())
         }
     }
 

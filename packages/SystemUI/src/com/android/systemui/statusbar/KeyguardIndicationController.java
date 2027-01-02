@@ -424,6 +424,8 @@ public class KeyguardIndicationController {
     }
 
     private boolean mShowAdvancedChargingInfo = true;
+    private boolean mShowWattagePill = true;
+    private boolean mBypassChargingActive = false;
     private int mChargingCurrentMa;
     private int mChargingVoltageMv;
     private int mBatteryTempTenths;
@@ -437,17 +439,30 @@ public class KeyguardIndicationController {
 
         updateAdvancedChargingInfoSetting();
         try {
-            mContext.getContentResolver().registerContentObserver(
-                    android.provider.Settings.Secure.getUriFor("custom_lockscreen_charging_info"),
-                    false,
+            android.database.ContentObserver chargingObserver =
                     new android.database.ContentObserver(mHandler) {
                         @Override
                         public void onChange(boolean selfChange) {
                             updateAdvancedChargingInfoSetting();
+                            refreshChargingTelemetry();
                             updateDeviceEntryIndication(false);
                         }
-                    },
-                    UserHandle.USER_ALL);
+                    };
+            mContext.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_lockscreen_charging_info"),
+                    false, chargingObserver, UserHandle.USER_ALL);
+            mContext.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor(
+                            CustomWattagePillHelper.KEY_WATTAGE_PILL),
+                    false, chargingObserver, UserHandle.USER_ALL);
+            mContext.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor(
+                            CustomWattagePillHelper.KEY_BYPASS_MANUAL),
+                    false, chargingObserver, UserHandle.USER_ALL);
+            mContext.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor(
+                            CustomWattagePillHelper.KEY_BYPASS_GAME),
+                    false, chargingObserver, UserHandle.USER_ALL);
         } catch (Exception ignored) { }
 
         mDockManager.addAlignmentStateListener(
@@ -710,13 +725,12 @@ public class KeyguardIndicationController {
     }
 
     private void updateLockScreenBatteryMsg(boolean animate) {
-        if (mBatteryPresent && (mPowerPluggedIn || mEnableBatteryDefender)) {
-            String powerIndication = computePowerIndication();
-            if (DEBUG_CHARGING_SPEED) {
-                powerIndication += ",  " + (mChargingWattage / 1000) + " mW";
-            }
+        if (mBatteryPresent && (mPowerPluggedIn || mEnableBatteryDefender
+                || (mShowWattagePill && mBypassChargingActive))) {
+            CharSequence powerIndication = computePowerIndicationWithPill(false);
 
-            mKeyguardLogger.logUpdateBatteryIndication(powerIndication, mPowerPluggedIn);
+            mKeyguardLogger.logUpdateBatteryIndication(
+                    powerIndication.toString(), mPowerPluggedIn);
             mRotateTextViewController.updateIndication(
                     INDICATION_TYPE_BATTERY,
                     new KeyguardIndication.Builder()
@@ -1293,8 +1307,9 @@ public class KeyguardIndicationController {
                 // If the battery level is not initialized, hide the indication area
                 mIndicationArea.setVisibility(GONE);
                 return;
-            } else if (mPowerPluggedIn || mEnableBatteryDefender) {
-                newIndication = computePowerIndication();
+            } else if (mPowerPluggedIn || mEnableBatteryDefender
+                    || (mShowWattagePill && mBypassChargingActive)) {
+                newIndication = computePowerIndicationWithPill(true);
             } else {
                 newIndication = NumberFormat.getPercentInstance()
                         .format(mBatteryLevel / 100f);
@@ -1399,13 +1414,37 @@ public class KeyguardIndicationController {
             base = mContext.getResources().getString(chargingId, percentage);
         }
 
-        if (mShowAdvancedChargingInfo && mPowerPluggedIn && !mPowerCharged) {
+        if (mShowAdvancedChargingInfo && !mShowWattagePill && mPowerPluggedIn && !mPowerCharged) {
             String telemetry = buildChargingTelemetrySuffix();
             if (!telemetry.isEmpty()) {
                 return base + "\n" + telemetry;
             }
         }
         return base;
+    }
+
+    private CharSequence computePowerIndicationWithPill(boolean isDozing) {
+        String base = (mPowerPluggedIn || mEnableBatteryDefender)
+                ? computePowerIndication()
+                : NumberFormat.getPercentInstance().format(mBatteryLevel / 100f);
+        if (DEBUG_CHARGING_SPEED && mPowerPluggedIn) {
+            base += ",  " + (mChargingWattage / 1000) + " mW";
+        }
+        if (mShowWattagePill && (mBypassChargingActive || (mPowerPluggedIn && !mPowerCharged))) {
+            double watts = computeLiveWatts();
+            return CustomWattagePillHelper.appendPillToIndication(
+                    mContext, base, watts, mBatteryTempTenths, mBypassChargingActive, isDozing);
+        }
+        return base;
+    }
+
+    private double computeLiveWatts() {
+        if (mChargingCurrentMa > 0 && mChargingVoltageMv > 0) {
+            return (mChargingCurrentMa * (double) mChargingVoltageMv) / 1_000_000.0;
+        } else if (mChargingWattage > 0) {
+            return mChargingWattage / 1_000_000.0;
+        }
+        return 0.0;
     }
 
     private void updateAdvancedChargingInfoSetting() {
@@ -1418,10 +1457,13 @@ public class KeyguardIndicationController {
         } catch (Exception ignored) {
             mShowAdvancedChargingInfo = true;
         }
+        mShowWattagePill = CustomWattagePillHelper.isPillEnabled(mContext);
+        mBypassChargingActive = CustomWattagePillHelper.isBypassChargingActive(mContext);
     }
 
     private void refreshChargingTelemetry() {
-        if (!mPowerPluggedIn) {
+        mBypassChargingActive = CustomWattagePillHelper.isBypassChargingActive(mContext);
+        if (!mPowerPluggedIn && !mBypassChargingActive) {
             mChargingCurrentMa = 0;
             mChargingVoltageMv = 0;
             mBatteryTempTenths = 0;

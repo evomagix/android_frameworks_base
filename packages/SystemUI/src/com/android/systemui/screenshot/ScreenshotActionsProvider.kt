@@ -214,6 +214,24 @@ constructor(
             }
         }
 
+        if (EphemeralScreenshotReceiver.isEnabled(context)) {
+            val isSpanish = java.util.Locale.getDefault().language.equals("es", ignoreCase = true)
+            val desc = if (isSpanish) "Borrar en 24h" else "Delete in 24h"
+            actionsCallback.provideActionButton(
+                ActionButtonAppearance(
+                    AppCompatResources.getDrawable(context, R.drawable.ic_screenshot_delete),
+                    "24h",
+                    desc,
+                ),
+                showDuringEntrance = true,
+            ) {
+                debugLog(LogConfig.DEBUG_ACTIONS) { "Ephemeral 24h tapped" }
+                onDeferrableActionTapped { result ->
+                    EphemeralScreenshotReceiver.scheduleDeletion(context, result.uri)
+                }
+            }
+        }
+
         actionsCallback.provideActionButton(
             ActionButtonAppearance(
                 AppCompatResources.getDrawable(context, R.drawable.ic_screenshot_delete),

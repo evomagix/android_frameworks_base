@@ -135,6 +135,116 @@ public class NotificationIconContainer extends ViewGroup {
     private boolean mUseIncreasedIconScale;
     private String mLogTag = "none";
 
+    // CustomOS #5: Minimal Zen Adaptive Status Bar (custom_sb_minimal_zen)
+    private static final String KEY_MINIMAL_ZEN = "custom_sb_minimal_zen";
+    private static final long MINIMAL_ZEN_IDLE_MS = 8000L;
+    private static final float MINIMAL_ZEN_IDLE_ALPHA = 0.28f;
+    private boolean mMinimalZenEnabled = false;
+    private boolean mMinimalZenDimmed = false;
+    private android.database.ContentObserver mMinimalZenObserver;
+    private final Runnable mMinimalZenFadeRunnable = () -> {
+        if (mMinimalZenEnabled && isAttachedToWindow() && getChildCount() > 0) {
+            mMinimalZenDimmed = true;
+            animate().alpha(MINIMAL_ZEN_IDLE_ALPHA).setDuration(600L).start();
+        }
+    };
+
+    private void readMinimalZenSetting() {
+        try {
+            mMinimalZenEnabled = android.provider.Settings.Secure.getIntForUser(
+                    getContext().getContentResolver(),
+                    KEY_MINIMAL_ZEN,
+                    0,
+                    android.os.UserHandle.USER_CURRENT) == 1;
+        } catch (Throwable ignored) {
+            mMinimalZenEnabled = false;
+        }
+        if (!mMinimalZenEnabled) {
+            removeCallbacks(mMinimalZenFadeRunnable);
+            if (mMinimalZenDimmed || getAlpha() < 0.99f) {
+                mMinimalZenDimmed = false;
+                animate().cancel();
+                setAlpha(1.0f);
+            }
+        } else {
+            wakeMinimalZenIcons();
+        }
+    }
+
+    private void wakeMinimalZenIcons() {
+        removeCallbacks(mMinimalZenFadeRunnable);
+        if (mMinimalZenDimmed || (mMinimalZenEnabled && getAlpha() < 0.99f)) {
+            mMinimalZenDimmed = false;
+            animate().alpha(1.0f).setDuration(220L).start();
+        }
+        if (mMinimalZenEnabled && isAttachedToWindow()
+                && getVisibility() == VISIBLE && getWindowVisibility() == VISIBLE
+                && getChildCount() > 0) {
+            postDelayed(mMinimalZenFadeRunnable, MINIMAL_ZEN_IDLE_MS);
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (mMinimalZenObserver == null) {
+            mMinimalZenObserver = new android.database.ContentObserver(
+                    new android.os.Handler(android.os.Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    readMinimalZenSetting();
+                }
+            };
+            try {
+                getContext().getContentResolver().registerContentObserver(
+                        android.provider.Settings.Secure.getUriFor(KEY_MINIMAL_ZEN),
+                        false,
+                        mMinimalZenObserver,
+                        android.os.UserHandle.USER_ALL);
+            } catch (Throwable ignored) {
+            }
+        }
+        readMinimalZenSetting();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        removeCallbacks(mMinimalZenFadeRunnable);
+        if (mMinimalZenObserver != null) {
+            try {
+                getContext().getContentResolver().unregisterContentObserver(mMinimalZenObserver);
+            } catch (Throwable ignored) {
+            }
+            mMinimalZenObserver = null;
+        }
+        if (mMinimalZenDimmed) {
+            mMinimalZenDimmed = false;
+            animate().cancel();
+            setAlpha(1.0f);
+        }
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE) {
+            wakeMinimalZenIcons();
+        } else {
+            removeCallbacks(mMinimalZenFadeRunnable);
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) {
+            wakeMinimalZenIcons();
+        } else {
+            removeCallbacks(mMinimalZenFadeRunnable);
+        }
+    }
+
     public NotificationIconContainer(Context context, AttributeSet attrs) {
         super(context, attrs);
         initResources();
@@ -321,6 +431,7 @@ public class NotificationIconContainer extends ViewGroup {
                 ((StatusBarIconView) child).updateIconDimens();
             }
         }
+        wakeMinimalZenIcons();
     }
 
     private boolean isReplacingIcon(View child) {
@@ -365,6 +476,7 @@ public class NotificationIconContainer extends ViewGroup {
                 }
             }
         }
+        wakeMinimalZenIcons();
     }
 
     /**

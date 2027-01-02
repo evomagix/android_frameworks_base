@@ -207,7 +207,7 @@ public class MediaControlPanel {
     private Drawable mPrevArtwork = null;
     private boolean mIsArtworkBound = false;
     private int mArtworkBoundId = 0;
-    private int mArtworkNextBindRequestId = 0;
+    private volatile int mArtworkNextBindRequestId = 0;
     private boolean mPageArrowsVisible = false;
 
     private final KeyguardStateController mKeyguardStateController;
@@ -885,6 +885,17 @@ public class MediaControlPanel {
         final int finalWidth = width;
         final int finalHeight = height;
         mBackgroundExecutor.execute(() -> {
+            // Short-circuit if a newer artwork bind request has already superseded this one
+            if (reqId < mArtworkNextBindRequestId - 1) {
+                Trace.endAsyncSection(traceName, traceCookie);
+                return;
+            }
+            final boolean frostedMedia = android.provider.Settings.System.getIntForUser(
+                    mContext.getContentResolver(),
+                    "custom_media_frosted_glass",
+                    1,
+                    android.os.UserHandle.USER_CURRENT) != 0;
+
             // Album art
             ColorScheme mutableColorScheme = null;
             Drawable artwork;
@@ -892,6 +903,7 @@ public class MediaControlPanel {
             Icon artworkIcon = data.getArtwork();
             WallpaperColors wallpaperColors = getWallpaperColor(artworkIcon);
             boolean darkTheme = false;
+            Drawable cachedLauncherIcon = null;
             if (wallpaperColors != null) {
                 mutableColorScheme = new ColorScheme(wallpaperColors, darkTheme,
                         ThemeStyle.CONTENT);
@@ -903,18 +915,35 @@ public class MediaControlPanel {
                 artwork = new ColorDrawable(Color.TRANSPARENT);
                 isArtworkBound = false;
                 try {
-                    Drawable icon = getAppIcon(data.getPackageName());
-                    mutableColorScheme = new ColorScheme(WallpaperColors.fromDrawable(icon),
+                    cachedLauncherIcon = getAppIcon(data.getPackageName());
+                    mutableColorScheme = new ColorScheme(
+                            WallpaperColors.fromDrawable(cachedLauncherIcon),
                             darkTheme, ThemeStyle.CONTENT);
                 } catch (PackageManager.NameNotFoundException e) {
                     Log.w(TAG, "Cannot find icon for package " + data.getPackageName(), e);
                 }
             }
 
+            // Preload app icon off the main thread so PackageManager/bitmap decoding never stalls UI
+            final boolean useNotifAppIcon = data.getAppIcon() != null && !data.getResumption();
+            Drawable preloadedAppIcon = null;
+            if (useNotifAppIcon) {
+                preloadedAppIcon = data.getAppIcon().loadDrawable(mContext);
+            } else if (cachedLauncherIcon != null) {
+                preloadedAppIcon = cachedLauncherIcon;
+            } else {
+                try {
+                    preloadedAppIcon = getAppIcon(data.getPackageName());
+                } catch (PackageManager.NameNotFoundException e) {
+                    Log.w(TAG, "Cannot find icon for package " + data.getPackageName(), e);
+                }
+            }
+
             final ColorScheme colorScheme = mutableColorScheme;
+            final Drawable resolvedBgAppIcon = preloadedAppIcon;
             mMainExecutor.execute(() -> {
-                // Cancel the request if a later one arrived first
-                if (reqId < mArtworkBoundId) {
+                // Cancel the request if a later one arrived first or view was detached
+                if (reqId < mArtworkBoundId || mMediaViewHolder == null) {
                     Trace.endAsyncSection(traceName, traceCookie);
                     return;
                 }
@@ -931,11 +960,6 @@ public class MediaControlPanel {
                 // Bind the album view to the artwork or a transition drawable
                 ImageView albumView = mMediaViewHolder.getAlbumView();
                 albumView.setPadding(0, 0, 0, 0);
-                final boolean frostedMedia = android.provider.Settings.System.getIntForUser(
-                        mContext.getContentResolver(),
-                        "custom_media_frosted_glass",
-                        1,
-                        android.os.UserHandle.USER_CURRENT) != 0;
                 if (frostedMedia && isArtworkBound) {
                     albumView.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
                             28f, 28f, android.graphics.Shader.TileMode.CLAMP));
@@ -967,20 +991,22 @@ public class MediaControlPanel {
                     mIsArtworkBound = isArtworkBound;
                 }
 
-                // App icon - use notification icon
+                // App icon - use preloaded notification/launcher icon
                 ImageView appIconView = mMediaViewHolder.getAppIcon();
                 appIconView.clearColorFilter();
-                if (data.getAppIcon() != null && !data.getResumption()) {
-                    appIconView.setImageIcon(data.getAppIcon());
+                if (useNotifAppIcon) {
+                    if (resolvedBgAppIcon != null) {
+                        appIconView.setImageDrawable(resolvedBgAppIcon);
+                    } else {
+                        appIconView.setImageIcon(data.getAppIcon());
+                    }
                     appIconView.setColorFilter(mColorSchemeTransition.getAppIconColor());
                 } else {
                     // Resume players use launcher icon
                     appIconView.setColorFilter(getGrayscaleFilter());
-                    try {
-                        Drawable icon = getAppIcon(data.getPackageName());
-                        appIconView.setImageDrawable(icon);
-                    } catch (PackageManager.NameNotFoundException e) {
-                        Log.w(TAG, "Cannot find icon for package " + data.getPackageName(), e);
+                    if (resolvedBgAppIcon != null) {
+                        appIconView.setImageDrawable(resolvedBgAppIcon);
+                    } else {
                         appIconView.setImageResource(R.drawable.ic_music_note);
                         appIconView.setColorFilter(Color.WHITE);
                     }

@@ -307,6 +307,8 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     private int mQsPanelPaddingTop;
     private float mDualShadeAlpha = 1f;
     private volatile boolean mBlockQsOnLockscreen;
+    private volatile boolean mHideNotifsOnQuickExpand;
+    private boolean mQuickExpandActive;
     private final ContentObserver mOneFingerQuickSettingsInterceptObserver;
 
     private final Region mInterceptRegion = new Region();
@@ -443,6 +445,13 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 mBlockQsOnLockscreen = android.provider.Settings.Secure.getIntForUser(
                         mPanelView.getContext().getContentResolver(),
                         "custom_lockscreen_block_qs", 0, userId) == 1;
+                mHideNotifsOnQuickExpand = android.provider.Settings.Secure.getIntForUser(
+                        mPanelView.getContext().getContentResolver(),
+                        "custom_qs_hide_notifs_quick_expand", 0, userId) == 1;
+                if (!mHideNotifsOnQuickExpand && mQuickExpandActive) {
+                    mQuickExpandActive = false;
+                    mNotificationStackScrollLayoutController.setMaxAlphaForQsExpand(1f);
+                }
                 updateTransparencyIfNeeded();
             }
         };
@@ -1107,10 +1116,22 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     }
 
     void setExpandImmediate(boolean expandImmediate) {
+        if (expandImmediate && mHideNotifsOnQuickExpand && !mSplitShadeEnabled) {
+            mQuickExpandActive = true;
+        }
         if (expandImmediate != isExpandImmediate()) {
             mShadeLog.logQsExpandImmediateChanged(expandImmediate);
             mShadeRepository.setLegacyExpandImmediate(expandImmediate);
         }
+    }
+
+    boolean isHideNotifsOnQuickExpandActive() {
+        return mHideNotifsOnQuickExpand && !mSplitShadeEnabled
+                && (isExpandImmediate() || mQuickExpandActive);
+    }
+
+    void clearQuickExpandNotifsHidden() {
+        mQuickExpandActive = false;
     }
 
     void setTwoFingerExpandPossible(boolean expandPossible) {
@@ -1202,6 +1223,16 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 mNotificationStackScrollLayoutController.setQsExpansionFraction(
                         qsExpansionFraction);
             }
+        }
+
+        if (mQuickExpandActive && !isExpandImmediate() && qsExpansionFraction <= 0f) {
+            mQuickExpandActive = false;
+        }
+        if (mHideNotifsOnQuickExpand && !mSplitShadeEnabled && !isDualShadeActive()) {
+            final float notifsAlpha = (isExpandImmediate() || mQuickExpandActive)
+                    ? Math.max(0f, Math.min(1f, 1f - qsExpansionFraction * 2f))
+                    : 1f;
+            mNotificationStackScrollLayoutController.setMaxAlphaForQsExpand(notifsAlpha);
         }
 
         final boolean dualShade = isDualShadeActive();
@@ -2442,6 +2473,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                     UserHandle.USER_ALL);
             mPanelView.getContext().getContentResolver().registerContentObserver(
                     android.provider.Settings.Secure.getUriFor("custom_lockscreen_block_qs"),
+                    false, mOneFingerQuickSettingsInterceptObserver,
+                    UserHandle.USER_ALL);
+            mPanelView.getContext().getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_qs_hide_notifs_quick_expand"),
                     false, mOneFingerQuickSettingsInterceptObserver,
                     UserHandle.USER_ALL);
             mPanelView.getContext().getContentResolver().registerContentObserver(

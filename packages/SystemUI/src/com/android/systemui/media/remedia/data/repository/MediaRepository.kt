@@ -436,23 +436,26 @@ constructor(
         packageName: String,
         @UserIdInt userId: Int,
     ): MediaColorScheme? {
-        val wallpaperColors = getWallpaperColor(applicationContext, backgroundDispatcher, artwork)
-        val colorScheme =
-            wallpaperColors?.let { ColorScheme(it, false, ThemeStyle.CONTENT) }
-                ?: let {
-                    val launcherIcon = getAltIcon(packageName, userId)
-                    if (launcherIcon is Icon.Loaded) {
-                        getColorScheme(launcherIcon.drawable)
-                    } else {
-                        null
+        return withContext(backgroundDispatcher) {
+            val wallpaperColors =
+                getWallpaperColor(applicationContext, backgroundDispatcher, artwork)
+            val colorScheme =
+                wallpaperColors?.let { ColorScheme(it, false, ThemeStyle.CONTENT) }
+                    ?: let {
+                        val launcherIcon = getAltIcon(packageName, userId)
+                        if (launcherIcon is Icon.Loaded) {
+                            getColorScheme(launcherIcon.drawable)
+                        } else {
+                            null
+                        }
                     }
-                }
-        return colorScheme?.run {
-            MediaColorScheme(
-                Color(colorScheme.materialScheme.getPrimaryFixed()),
-                Color(colorScheme.materialScheme.getOnPrimaryFixed()),
-                Color(colorScheme.materialScheme.getOnSurface()),
-            )
+            colorScheme?.run {
+                MediaColorScheme(
+                    Color(colorScheme.materialScheme.getPrimaryFixed()),
+                    Color(colorScheme.materialScheme.getOnPrimaryFixed()),
+                    Color(colorScheme.materialScheme.getOnSurface()),
+                )
+            }
         }
     }
 

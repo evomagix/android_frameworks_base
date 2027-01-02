@@ -73,8 +73,16 @@ fun DriftGlanceStack(repo: DriftGlanceRepository, modifier: Modifier = Modifier)
     val media by repo.media.mediaEvent.collectAsStateWithLifecycle()
     val battery by repo.battery.collectAsStateWithLifecycle()
     val alarm by repo.nextAlarm.collectAsStateWithLifecycle()
+    val colorMode by repo.colorMode.collectAsStateWithLifecycle()
     val alpha by animateFloatAsState(if (show) 1f else 0f, label = "driftGlanceAlpha")
     if (alpha <= 0f) return
+
+    val context = LocalContext.current
+    val monetAccent = remember(colorMode) {
+        if (colorMode == 1) {
+            runCatching { Color(context.getColor(android.R.color.system_accent1_200)) }.getOrNull()
+        } else null
+    }
 
     val hasMedia = media?.track?.isNotBlank() == true
     val cards = buildList {
@@ -110,10 +118,10 @@ fun DriftGlanceStack(repo: DriftGlanceRepository, modifier: Modifier = Modifier)
             ) { page ->
                 when (cards.getOrNull(page)) {
                     GlanceCard.MEDIA -> media?.let {
-                        MediaCard(it.track, it.artist, it.isPlaying, repo, show)
+                        MediaCard(it.track, it.artist, it.isPlaying, repo, show, colorMode, monetAccent)
                     }
-                    GlanceCard.BATTERY -> BatteryCard(battery)
-                    GlanceCard.ALARM -> alarm?.let { AlarmCard(it, repo, show) }
+                    GlanceCard.BATTERY -> BatteryCard(battery, colorMode, monetAccent)
+                    GlanceCard.ALARM -> alarm?.let { AlarmCard(it, repo, show, colorMode, monetAccent) }
                     null -> {}
                 }
             }
@@ -161,24 +169,31 @@ private fun MediaCard(
     playing: Boolean,
     repo: DriftGlanceRepository,
     enabled: Boolean,
+    colorMode: Int,
+    monetAccent: Color?,
 ) {
     val cs = MaterialTheme.colorScheme
+    val fg = when (colorMode) {
+        1 -> monetAccent ?: cs.onPrimary
+        2 -> Color.White
+        else -> cs.onPrimary
+    }
     CardRow(cs.primary, if (enabled) ({ repo.openMusic() }) else null) {
-        Badge(Icons.Filled.MusicNote, cs.onPrimary.copy(alpha = 0.18f), cs.onPrimary)
+        Badge(Icons.Filled.MusicNote, fg.copy(alpha = 0.18f), fg)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(track, color = cs.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            Text(track, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (artist.isNotBlank()) {
-                Text(artist, color = cs.onPrimary.copy(alpha = 0.8f), fontSize = 12.sp,
+                Text(artist, color = fg.copy(alpha = 0.8f), fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        MediaButton(Icons.Filled.SkipPrevious, cs.onPrimary, enabled) { repo.skipPrev() }
-        MediaButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, cs.onPrimary, enabled) {
+        MediaButton(Icons.Filled.SkipPrevious, fg, enabled) { repo.skipPrev() }
+        MediaButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, fg, enabled) {
             repo.togglePlayPause()
         }
-        MediaButton(Icons.Filled.SkipNext, cs.onPrimary, enabled) { repo.skipNext() }
+        MediaButton(Icons.Filled.SkipNext, fg, enabled) { repo.skipNext() }
     }
 }
 
@@ -193,39 +208,69 @@ private fun MediaButton(icon: ImageVector, tint: Color, enabled: Boolean, onClic
 }
 
 @Composable
-private fun BatteryCard(b: DriftGlanceRepository.Battery) {
+private fun BatteryCard(b: DriftGlanceRepository.Battery, colorMode: Int, monetAccent: Color?) {
     val cs = MaterialTheme.colorScheme
     val low = b.level <= 15 && !b.plugged
+    val accent = when (colorMode) {
+        1 -> monetAccent ?: cs.primary
+        2 -> Color.White
+        else -> cs.primary
+    }
+    val titleColor = when (colorMode) {
+        1 -> monetAccent ?: cs.onSurface
+        2 -> Color.White
+        else -> cs.onSurface
+    }
+    val subColor = when (colorMode) {
+        1 -> (monetAccent ?: cs.onSurfaceVariant).copy(alpha = 0.82f)
+        2 -> Color.White.copy(alpha = 0.85f)
+        else -> cs.onSurfaceVariant
+    }
     CardRow(cs.surfaceContainerHigh, null) {
         Badge(
             if (b.plugged) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryFull,
-            cs.primary.copy(alpha = 0.18f),
-            if (low) cs.error else cs.primary,
+            accent.copy(alpha = 0.18f),
+            if (low) cs.error else accent,
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("${b.level}%", color = cs.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text("${b.level}%", color = titleColor, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
                 when {
                     b.full -> stringResource(R.string.kg_glance_battery_charged)
                     b.plugged -> stringResource(R.string.kg_glance_battery_charging)
                     else -> stringResource(R.string.kg_glance_battery)
                 },
-                color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1,
+                color = subColor, fontSize = 12.sp, maxLines = 1,
             )
         }
         Box(Modifier.width(88.dp).height(6.dp).clip(CircleShape).background(cs.surfaceContainerHighest)) {
             Box(
                 Modifier.fillMaxWidth(b.level / 100f).fillMaxHeight().clip(CircleShape)
-                    .background(if (low) cs.error else cs.primary)
+                    .background(if (low) cs.error else accent)
             )
         }
     }
 }
 
 @Composable
-private fun AlarmCard(time: Long, repo: DriftGlanceRepository, enabled: Boolean) {
+private fun AlarmCard(time: Long, repo: DriftGlanceRepository, enabled: Boolean, colorMode: Int, monetAccent: Color?) {
     val cs = MaterialTheme.colorScheme
+    val accent = when (colorMode) {
+        1 -> monetAccent ?: cs.primary
+        2 -> Color.White
+        else -> cs.primary
+    }
+    val titleColor = when (colorMode) {
+        1 -> monetAccent ?: cs.onSurface
+        2 -> Color.White
+        else -> cs.onSurface
+    }
+    val subColor = when (colorMode) {
+        1 -> (monetAccent ?: cs.onSurfaceVariant).copy(alpha = 0.82f)
+        2 -> Color.White.copy(alpha = 0.85f)
+        else -> cs.onSurfaceVariant
+    }
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -246,13 +291,13 @@ private fun AlarmCard(time: Long, repo: DriftGlanceRepository, enabled: Boolean)
         )
     }
     CardRow(cs.surfaceContainerHigh, if (enabled) ({ repo.openAlarms() }) else null) {
-        Badge(Icons.Filled.Alarm, cs.primary.copy(alpha = 0.18f), cs.primary)
+        Badge(Icons.Filled.Alarm, accent.copy(alpha = 0.18f), accent)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(DateFormat.format(pattern, time).toString(), color = cs.onSurface, fontSize = 20.sp,
+            Text(DateFormat.format(pattern, time).toString(), color = titleColor, fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(stringResource(R.string.kg_glance_next_alarm), color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
+            Text(stringResource(R.string.kg_glance_next_alarm), color = subColor, fontSize = 12.sp, maxLines = 1)
         }
-        Text(until, color = cs.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(until, color = accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }

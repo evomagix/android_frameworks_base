@@ -57,19 +57,31 @@ constructor(
         private const val TAG = "DriftGlance"
         /** Secure setting, 1 = show the glance stack on the lock screen (default). */
         const val KEY_ENABLED = "custom_lockscreen_glance"
+        /** Secure setting, 0 = Default, 1 = Monet Accent, 2 = Pure White. */
+        const val KEY_COLOR_MODE = "custom_ls_widgets_color_mode"
     }
 
     data class Battery(val level: Int, val plugged: Boolean, val full: Boolean)
 
-    // ------------------------------------------------------------------ on/off switch
+    // ------------------------------------------------------------------ on/off switch & color mode
     private val _enabled = MutableStateFlow(readEnabled())
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    private val _colorMode = MutableStateFlow(readColorMode())
+    val colorMode: StateFlow<Int> = _colorMode.asStateFlow()
 
     private fun readEnabled(): Boolean =
         try {
             secureSettings.getIntForUser(KEY_ENABLED, 1, UserHandle.USER_CURRENT) == 1
         } catch (e: Exception) {
             true
+        }
+
+    private fun readColorMode(): Int =
+        try {
+            secureSettings.getIntForUser(KEY_COLOR_MODE, 0, UserHandle.USER_CURRENT)
+        } catch (e: Exception) {
+            0
         }
 
     init {
@@ -84,8 +96,18 @@ constructor(
                 },
                 UserHandle.USER_ALL,
             )
+            secureSettings.registerContentObserverForUserSync(
+                KEY_COLOR_MODE,
+                false,
+                object : ContentObserver(mainHandler) {
+                    override fun onChange(selfChange: Boolean) {
+                        _colorMode.value = readColorMode()
+                    }
+                },
+                UserHandle.USER_ALL,
+            )
         } catch (e: Exception) {
-            Log.w(TAG, "couldn't watch $KEY_ENABLED", e)
+            Log.w(TAG, "couldn't watch glance settings", e)
         }
     }
 

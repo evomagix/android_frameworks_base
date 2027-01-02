@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-private const val CHIP_ABOVE_LOCK_MARGIN_DP = 12f
+private const val CHIP_ABOVE_LOCK_MARGIN_DP = 16f
 private const val EXPANDED_BOTTOM_PROTECTION_DP = 16f
 private const val UNSET = -1
 

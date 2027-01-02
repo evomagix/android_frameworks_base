@@ -66,6 +66,7 @@ import javax.inject.Inject;
 public class RecordingService extends Service implements ScreenMediaRecorderListener {
     public static final int REQUEST_CODE = 2;
     private static final int REQUEST_CODE_PAUSE = 3;
+    private static final int REQUEST_CODE_BRUSH = 4;
 
     private static final int USER_ID_NOT_SPECIFIED = -1;
     protected static final int NOTIF_BASE_ID = 4273;
@@ -97,6 +98,8 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
             "com.android.systemui.screenrecord.STOP_FROM_NOTIF";
     protected static final String ACTION_PAUSE = "com.android.systemui.screenrecord.PAUSE";
     protected static final String ACTION_RESUME = "com.android.systemui.screenrecord.RESUME";
+    protected static final String ACTION_TOGGLE_BRUSH =
+            "com.android.systemui.screenrecord.TOGGLE_BRUSH";
     protected static final String ACTION_SHARE = "com.android.systemui.screenrecord.SHARE";
     protected static final String ACTION_DELETE = "com.android.systemui.screenrecord.DELETE";
     private static final String PERMISSION_SELF = "com.android.systemui.permission.SELF";
@@ -122,6 +125,7 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
     private boolean mLongerDuration;
     private boolean mHEVC;
     private boolean mIsPaused;
+    private boolean mBrushActive;
     private long mRecordingStartTimeMs;
     private long mPauseStartTimeMs;
     private long mPausedDurationMs;
@@ -252,6 +256,7 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
 
                 if (startRecording()) {
                     mIsPaused = false;
+                    mBrushActive = false;
                     mRecordingStartTimeMs = System.currentTimeMillis();
                     mPauseStartTimeMs = 0L;
                     mPausedDurationMs = 0L;
@@ -291,6 +296,18 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
                         }
                         createRecordingNotification();
                     }
+                }
+                break;
+            case ACTION_TOGGLE_BRUSH:
+                if (ScreenRecordBrushOverlay.isEnabled(this)) {
+                    mBrushActive = ScreenRecordBrushOverlay.toggle(this, () -> {
+                        mBrushActive = false;
+                        if (mController.isRecording()) {
+                            createRecordingNotification();
+                        }
+                    });
+                    createRecordingNotification();
+                    closeSystemDialogs();
                 }
                 break;
             case ACTION_STOP_NOTIF:
@@ -487,6 +504,23 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
                 .addAction(pauseResumeAction)
                 .addAction(stopAction)
                 .addExtras(extras);
+        if (ScreenRecordBrushOverlay.isEnabled(this)) {
+            boolean isSpanish = "es".equalsIgnoreCase(
+                    java.util.Locale.getDefault().getLanguage());
+            String brushLabel = mBrushActive
+                    ? (isSpanish ? "Ocultar" : "Hide Brush")
+                    : (isSpanish ? "Dibujar" : "Draw");
+            PendingIntent brushIntent = PendingIntent.getService(
+                    this,
+                    REQUEST_CODE_BRUSH,
+                    getToggleBrushIntent(this),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Action brushAction = new Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_edit),
+                    brushLabel,
+                    brushIntent).build();
+            builder.addAction(brushAction);
+        }
         if (!mIsPaused && mRecordingStartTimeMs > 0L) {
             builder.setWhen(mRecordingStartTimeMs + mPausedDurationMs);
         }
@@ -629,6 +663,8 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
             }
             throw new RuntimeException(throwable);
         }
+        ScreenRecordBrushOverlay.dismiss(this);
+        mBrushActive = false;
         mIsPaused = false;
         mRecordingStartTimeMs = 0L;
         mPauseStartTimeMs = 0L;
@@ -732,6 +768,17 @@ public class RecordingService extends Service implements ScreenMediaRecorderList
 
     private Intent getResumeIntent(Context context) {
         return new Intent(context, this.getClass()).setAction(ACTION_RESUME);
+    }
+
+    private Intent getToggleBrushIntent(Context context) {
+        return new Intent(context, this.getClass()).setAction(ACTION_TOGGLE_BRUSH);
+    }
+
+    @Override
+    public void onDestroy() {
+        ScreenRecordBrushOverlay.dismiss(this);
+        mBrushActive = false;
+        super.onDestroy();
     }
 
     private Intent getShareIntent(Context context, Uri path) {

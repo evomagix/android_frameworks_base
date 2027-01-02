@@ -3209,27 +3209,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                 @NonNull SystemUIDialog dialog, @Nullable View layout) {
             if (layout == null) return;
             Context ctx = dialog.getContext();
-            boolean isDark = (ctx.getResources().getConfiguration().uiMode
-                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-            float density = ctx.getResources().getDisplayMetrics().density;
             View listView = layout.findViewById(android.R.id.list);
-            if (listView != null) {
-                int baseSurface = ctx.getColor(isDark
-                        ? android.R.color.system_neutral1_900
-                        : android.R.color.system_neutral1_50);
-                int glassAlpha = isDark ? 176 : 204;
-                int glassBg = (baseSurface & 0x00FFFFFF) | (glassAlpha << 24);
-                int rimColor = isDark ? 0x38FFFFFF : 0x88FFFFFF;
-                android.graphics.drawable.GradientDrawable bg =
-                        new android.graphics.drawable.GradientDrawable();
-                bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-                bg.setCornerRadius(32f * density);
-                bg.setColor(glassBg);
-                bg.setStroke(Math.max(1, Math.round(1.25f * density)), rimColor);
-                listView.setBackground(bg);
-                listView.setClipToOutline(true);
-            }
+            com.android.systemui.custom.CustomAestheticOverlayHelper.applyFrostedGlassEdge(
+                    ctx, listView, 32f);
             // Smooth spring-in entrance animation
             layout.setAlpha(0f);
             layout.setScaleX(0.92f);
@@ -3285,6 +3267,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
         @Override
         public void onStart(@NonNull SystemUIDialog dialog) {
             mGlobalActionsLayout.updateList();
+            com.android.systemui.custom.CustomAestheticOverlayHelper.stylePowerMenuDialog(
+                    dialog.getContext(), mGlobalActionsLayout);
             mLightBarController.setGlobalActionsVisible(true);
 
             mColorExtractor.addOnColorsChangedListener(this);

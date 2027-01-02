@@ -11,13 +11,17 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.graphics.Color
+import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.os.UserHandle
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.DateFormat
 import android.util.TypedValue
@@ -100,6 +104,7 @@ constructor(
     private var active = false
     private var receiverRegistered = false
     private var omniRegistered = false
+    private var colorModeObserverRegistered = false
     private var mediaJob: Job? = null
     private var dozeJob: Job? = null
     private var calendarJob: Job? = null
@@ -113,6 +118,67 @@ constructor(
     private var lastCalendarQueryMs: Long = 0L
 
     private var subtitleClickAction: (() -> Unit)? = null
+
+    private val colorModeObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            applyWidgetColorMode()
+        }
+    }
+
+    private fun readWidgetColorMode(): Int {
+        return runCatching {
+            Settings.Secure.getIntForUser(
+                context.contentResolver,
+                KEY_WIDGETS_COLOR_MODE,
+                COLOR_MODE_DEFAULT,
+                UserHandle.USER_CURRENT,
+            )
+        }.getOrDefault(COLOR_MODE_DEFAULT)
+    }
+
+    private fun applyWidgetColorMode() {
+        val mode = readWidgetColorMode()
+        val primaryColor: Int
+        val secondaryColor: Int
+        when (mode) {
+            COLOR_MODE_MONET_ACCENT -> {
+                primaryColor = runCatching {
+                    context.getColor(android.R.color.system_accent1_200)
+                }.getOrElse {
+                    val tv = TypedValue()
+                    if (context.theme.resolveAttribute(android.R.attr.colorAccent, tv, true)) {
+                        tv.data
+                    } else {
+                        Color.WHITE
+                    }
+                }
+                secondaryColor = Color.argb(
+                    230,
+                    Color.red(primaryColor),
+                    Color.green(primaryColor),
+                    Color.blue(primaryColor),
+                )
+            }
+            COLOR_MODE_PURE_WHITE -> {
+                primaryColor = Color.WHITE
+                secondaryColor = Color.WHITE
+            }
+            else -> {
+                primaryColor = Color.WHITE
+                secondaryColor = Color.argb(235, 255, 255, 255)
+            }
+        }
+        dateView?.setTextColor(primaryColor)
+        weatherTemp?.setTextColor(primaryColor)
+        subtitleView?.setTextColor(secondaryColor)
+        weatherIcon?.let { iconView ->
+            if (mode == COLOR_MODE_DEFAULT) {
+                iconView.clearColorFilter()
+            } else {
+                iconView.setColorFilter(primaryColor, PorterDuff.Mode.SRC_IN)
+            }
+        }
+    }
 
     private val broadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -311,6 +377,18 @@ constructor(
             }
         }
 
+        if (!colorModeObserverRegistered) {
+            runCatching {
+                context.contentResolver.registerContentObserver(
+                    Settings.Secure.getUriFor(KEY_WIDGETS_COLOR_MODE),
+                    false,
+                    colorModeObserver,
+                    UserHandle.USER_ALL,
+                )
+                colorModeObserverRegistered = true
+            }
+        }
+
         mediaJob?.cancel()
         mediaJob = scope.launch(Dispatchers.Main.immediate) {
             mediaIslandManager.mediaEvent.collect { event ->
@@ -339,6 +417,7 @@ constructor(
         refreshWeather()
         maybeRefreshCalendar(force = true)
         renderSubtitle()
+        applyWidgetColorMode()
     }
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
@@ -435,6 +514,10 @@ constructor(
         if (omniRegistered) {
             runCatching { OmniJawsClient.get().removeObserver(context, this) }
             omniRegistered = false
+        }
+        if (colorModeObserverRegistered) {
+            runCatching { context.contentResolver.unregisterContentObserver(colorModeObserver) }
+            colorModeObserverRegistered = false
         }
 
         rootView?.let { constraintLayout.removeView(it) }
@@ -669,6 +752,10 @@ constructor(
 
     companion object {
         private const val CALENDAR_REFRESH_MS = 5L * 60L * 1000L
+        private const val KEY_WIDGETS_COLOR_MODE = "custom_ls_widgets_color_mode"
+        private const val COLOR_MODE_DEFAULT = 0
+        private const val COLOR_MODE_MONET_ACCENT = 1
+        private const val COLOR_MODE_PURE_WHITE = 2
 
         private val WEATHER_CONDITIONS = mapOf(
             "clouds" to R.string.weather_condition_clouds,

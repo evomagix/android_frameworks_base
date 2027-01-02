@@ -208,17 +208,25 @@ constructor(
                     clipboard?.takeIf { isTypeEnabled("clipboard") },
                 )
             }
+        val nowPlayingFlow =
+            combine(
+                notification.nowPlayingEvent,
+                smartspace.nowPlayingEvent,
+                settings.isNowPlayingEnabled,
+            ) { notifNowPlaying, smartspaceNowPlaying, enabled ->
+                if (!enabled) null else (notifNowPlaying ?: smartspaceNowPlaying)
+            }
         val lowGroup =
             combine(
                 lowGroupA,
                 appTracking.appSwitchEvent,
                 notification.audioRecordingEvent,
-                smartspace.nowPlayingEvent,
+                nowPlayingFlow,
             ) { a, appSwitch, audioRec, nowPlaying ->
                 a + listOfNotNull(
                     appSwitch?.takeIf { isTypeEnabled("app_switch") },
                     audioRec?.takeIf { isTypeEnabled("audio_recording") },
-                    nowPlaying?.takeIf { isTypeEnabled("media") },
+                    nowPlaying?.takeIf { isTypeEnabled("now_playing") },
                 )
             }
         val transientGroup = combine(midGroup, lowGroup) { mid, low -> mid + low }

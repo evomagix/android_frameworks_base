@@ -68,11 +68,11 @@ constructor(
                 if (!authController.isUdfpsSupported) return@map false
                 val sensorBottom = params.sensorBounds.bottom
                 val displayHeight = params.naturalDisplayHeight
-                if (displayHeight <= 0) return@map false
+                if (displayHeight <= 0 || sensorBottom <= 0) return@map true
                 sensorBottom > displayHeight * LOW_UDFPS_THRESHOLD
             }
             .distinctUntilChanged()
-            .stateIn(applicationScope, SharingStarted.Eagerly, false)
+            .stateIn(applicationScope, SharingStarted.Eagerly, authController.isUdfpsSupported)
 
     val chipState: StateFlow<AxDynamicBarChipState?> =
         interactor.uiState
@@ -265,7 +265,7 @@ constructor(
     }
 
     companion object {
-        private const val LOW_UDFPS_THRESHOLD = 0.93f
+        private const val LOW_UDFPS_THRESHOLD = 0.80f
         private const val NO_OUTSIDE_COLLAPSE = -1L
         private const val SAME_GESTURE_TOLERANCE_MS = 100L
     }

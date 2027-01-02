@@ -82,8 +82,12 @@ constructor(
         private val VS_PATTERN =
             Regex("""(.+?)\s+(?:vs\.?|v\.?|at)\s+(.+)""", RegexOption.IGNORE_CASE)
 
-        private const val NOW_PLAYING_PACKAGE = "com.google.android.as"
+        private val NOW_PLAYING_PACKAGES = setOf(
+            "com.google.android.as",
+            "com.google.intelligence.sense",
+        )
         private const val NOW_PLAYING_CHANNEL = "ambientmusic"
+        private const val NOW_PLAYING_TAG = "now_playing"
 
         private val RECORDER_PACKAGES = setOf(
             "com.google.android.apps.recorder",
@@ -425,9 +429,15 @@ constructor(
                     return
                 }
 
-                if (pkg == NOW_PLAYING_PACKAGE) {
+                if (pkg in NOW_PLAYING_PACKAGES) {
                     val channel = sbn.notification?.channelId ?: ""
-                    if (channel.contains(NOW_PLAYING_CHANNEL)) {
+                    val tag = sbn.tag ?: ""
+                    val isNowPlaying =
+                        channel.contains(NOW_PLAYING_CHANNEL, ignoreCase = true) ||
+                        channel.contains(NOW_PLAYING_TAG, ignoreCase = true) ||
+                        tag.contains(NOW_PLAYING_CHANNEL, ignoreCase = true) ||
+                        tag.contains(NOW_PLAYING_TAG, ignoreCase = true)
+                    if (isNowPlaying) {
                         if ("now_playing" !in disabledTypes) handleNowPlaying(sbn, extras)
                         return
                     }
@@ -1151,8 +1161,8 @@ constructor(
                 artist = dashParts[1].trim()
             }
             else -> {
-                songTitle = title
-                artist = ""
+                songTitle = title.trim()
+                artist = extras.getCharSequence("android.text")?.toString()?.trim().orEmpty()
             }
         }
 

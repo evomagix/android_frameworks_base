@@ -163,6 +163,11 @@ public class NotificationShadeWindowView extends WindowRootView {
     private final android.text.TextPaint mLyricsTextPaint =
             new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
+    // CustomOS #10: Lockscreen Focus Ring & Gradual Night Grayscale
+    private com.android.systemui.custom.CustomFocusRingController mFocusRingController;
+    // CustomOS #4: Liquid Glass / Energy Pulse Charging Animation
+    private com.android.systemui.custom.CustomChargingAnimOverlay mChargingAnimOverlay;
+
     public NotificationShadeWindowView(Context context, AttributeSet attrs) {
         super(context, attrs);
         setMotionEventSplittingEnabled(false);
@@ -235,6 +240,9 @@ public class NotificationShadeWindowView extends WindowRootView {
         if (mPulseView != null) {
             mPulseView.configure(mPulseBars, mPulseColorMode, mPulseRounded, resolvedAccent);
         }
+        if (mFocusRingController != null) {
+            mFocusRingController.reloadSettings();
+        }
         applyLockMediaArtBlur();
         updateLockMediaArt();
         updateCustomDrawState();
@@ -285,7 +293,9 @@ public class NotificationShadeWindowView extends WindowRootView {
                 || mVolumeBarStartMs > 0L
                 || mTouchGlowStartMs > 0L
                 || isAmbientProgressLineActive()
-                || isStatusBarLyricsActive();
+                || isStatusBarLyricsActive()
+                || (mFocusRingController != null && mFocusRingController.shouldDrawFocusRing())
+                || (mChargingAnimOverlay != null && mChargingAnimOverlay.isActive());
     }
 
     private void updateCustomDrawState() {
@@ -454,7 +464,13 @@ public class NotificationShadeWindowView extends WindowRootView {
                     if (android.content.Intent.ACTION_POWER_CONNECTED.equals(action)) {
                         mIsBatteryCharging = true;
                         mProgressLineAccentColor = resolveCustomAccentColor(ctx);
-                        if (mChargingPulseEnabled) {
+                        if (mChargingAnimOverlay != null
+                                && mChargingAnimOverlay.readStyle()
+                                        != com.android.systemui.custom.CustomChargingAnimOverlay.STYLE_CLASSIC) {
+                            mChargingAnimOverlay.trigger(mProgressLineAccentColor);
+                            setWillNotDraw(false);
+                            postInvalidateOnAnimation();
+                        } else if (mChargingPulseEnabled) {
                             mChargeAccentColor = mProgressLineAccentColor;
                             mChargePulseStartMs = android.os.SystemClock.uptimeMillis();
                             setWillNotDraw(false);
@@ -464,6 +480,9 @@ public class NotificationShadeWindowView extends WindowRootView {
                         }
                     } else if (android.content.Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
                         mIsBatteryCharging = false;
+                        if (mChargingAnimOverlay != null) {
+                            mChargingAnimOverlay.cancel();
+                        }
                         updateCustomDrawState();
                     } else if (android.content.Intent.ACTION_BATTERY_CHANGED.equals(action)) {
                         int status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
@@ -506,6 +525,10 @@ public class NotificationShadeWindowView extends WindowRootView {
                         setWillNotDraw(false);
                         postInvalidateOnAnimation();
                     } else {
+                        if (android.content.Intent.ACTION_SCREEN_ON.equals(action)
+                                && mFocusRingController != null) {
+                            mFocusRingController.onScreenOn();
+                        }
                         post(() -> {
                             updateLockMediaArt();
                             updateCustomDrawState();
@@ -571,7 +594,36 @@ public class NotificationShadeWindowView extends WindowRootView {
             cr.registerContentObserver(
                     android.provider.Settings.Secure.getUriFor("custom_statusbar_lyrics_enabled"),
                     false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_ls_focus_ring"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_ls_focus_ring_goal_min"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_night_zen_grayscale"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_charging_anim_style"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
         }
+        if (mChargingAnimOverlay == null) {
+            mChargingAnimOverlay = new com.android.systemui.custom.CustomChargingAnimOverlay(
+                    getContext(),
+                    () -> {
+                        setWillNotDraw(false);
+                        postInvalidateOnAnimation();
+                    });
+        }
+        if (mFocusRingController == null) {
+            mFocusRingController = new com.android.systemui.custom.CustomFocusRingController(
+                    getContext(),
+                    () -> {
+                        updateCustomDrawState();
+                        invalidate();
+                    });
+        }
+        mFocusRingController.attach();
         if (mLyricsReceiver == null) {
             mLyricsReceiver = new android.content.BroadcastReceiver() {
                 @Override
@@ -672,6 +724,12 @@ public class NotificationShadeWindowView extends WindowRootView {
         }
         if (mPulseView != null) {
             mPulseView.setActive(false);
+        }
+        if (mFocusRingController != null) {
+            mFocusRingController.detach();
+        }
+        if (mChargingAnimOverlay != null) {
+            mChargingAnimOverlay.cancel();
         }
         removeCallbacks(mProgressLineTick);
         if (mEdgePulseStartMs > 0L || mChargePulseStartMs > 0L
@@ -974,6 +1032,21 @@ public class NotificationShadeWindowView extends WindowRootView {
                     float textY = top + vertPad - fm.ascent;
                     canvas.drawText(text, textX, textY, mLyricsTextPaint);
                 }
+            }
+        }
+        if (mFocusRingController != null && mFocusRingController.shouldDrawFocusRing()
+                && getWidth() > 0 && getHeight() > 0) {
+            int topInset = 0;
+            android.view.WindowInsets insets = getRootWindowInsets();
+            if (insets != null) {
+                topInset = insets.getInsets(android.view.WindowInsets.Type.statusBars()).top;
+            }
+            mFocusRingController.drawFocusRing(canvas, getWidth(), topInset);
+        }
+        if (mChargingAnimOverlay != null && mChargingAnimOverlay.isActive()
+                && getWidth() > 0 && getHeight() > 0) {
+            if (mChargingAnimOverlay.draw(canvas, getWidth(), getHeight())) {
+                keepAnimating = true;
             }
         }
         if (keepAnimating) {

@@ -56,6 +56,16 @@ class AuthRippleView(context: Context, attrs: AttributeSet?) : FrameLayout(conte
     private var drawDwell: Boolean = false
     private var drawRipple: Boolean = false
     private var drawGlow: Boolean = false
+    private var drawBiometricHalo: Boolean = false
+    private var biometricHaloProgress: Float = 0f
+    private var biometricHaloColor: Int = Color.WHITE
+    private var biometricHaloAnimator: ValueAnimator? = null
+    private val biometricHaloOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val biometricHaloInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
 
     private var lockScreenColorVal = Color.WHITE
     private val fadeDuration = 83L
@@ -310,7 +320,9 @@ class AuthRippleView(context: Context, attrs: AttributeSet?) : FrameLayout(conte
                         override fun onAnimationEnd(animation: Animator) {
                             onAnimationEnd?.run()
                             drawRipple = false
-                            visibility = GONE
+                            if (!drawBiometricHalo) {
+                                visibility = GONE
+                            }
                             unlockedRippleAnimator = null
                         }
                     }
@@ -438,9 +450,50 @@ class AuthRippleView(context: Context, attrs: AttributeSet?) : FrameLayout(conte
         )
     }
 
+    /**
+     * CustomOS #8: Radiates a soft Monet border halo glow around the screen perimeter on
+     * successful biometric authentication.
+     */
+    fun startBiometricHalo(accentColor: Int) {
+        biometricHaloAnimator?.cancel()
+        biometricHaloColor = accentColor
+        biometricHaloProgress = 0f
+        biometricHaloAnimator =
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 680L
+                interpolator = Interpolators.LINEAR
+                addUpdateListener { animator ->
+                    biometricHaloProgress = animator.animatedValue as Float
+                    invalidate()
+                }
+                addListener(
+                    object : AnimatorListenerAdapter() {
+                        override fun onAnimationStart(animation: Animator) {
+                            drawBiometricHalo = true
+                            visibility = VISIBLE
+                        }
+
+                        override fun onAnimationEnd(animation: Animator) {
+                            drawBiometricHalo = false
+                            biometricHaloProgress = 0f
+                            biometricHaloAnimator = null
+                            if (!drawDwell && !drawRipple && !drawGlow && waterRipple == null) {
+                                visibility = GONE
+                            } else {
+                                invalidate()
+                            }
+                        }
+                    }
+                )
+            }
+        biometricHaloAnimator?.start()
+    }
+
     /** Stops a running unlocked ripple, glow or water effect, running its completion callback. */
     fun cancelUnlockedRipple() {
         unlockedRippleAnimator?.cancel()
+        biometricHaloAnimator?.cancel()
+        drawBiometricHalo = false
         if (waterRipple != null) finishWaterRipple()
     }
 
@@ -453,7 +506,9 @@ class AuthRippleView(context: Context, attrs: AttributeSet?) : FrameLayout(conte
 
     private fun finishWaterRipple() {
         removeWaterRipple()
-        visibility = GONE
+        if (!drawBiometricHalo) {
+            visibility = GONE
+        }
         val completion = waterCompletion
         waterCompletion = null
         completion?.run()
@@ -463,7 +518,9 @@ class AuthRippleView(context: Context, attrs: AttributeSet?) : FrameLayout(conte
         if (drawGlow) setRequestedFrameRate(REQUESTED_FRAME_RATE_CATEGORY_DEFAULT)
         drawGlow = false
         glowPaint.shader = null
-        visibility = GONE
+        if (!drawBiometricHalo) {
+            visibility = GONE
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -545,6 +602,56 @@ class AuthRippleView(context: Context, attrs: AttributeSet?) : FrameLayout(conte
                 resources.displayMetrics.density,
             )
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
+        }
+
+        if (drawBiometricHalo && width > 0 && height > 0) {
+            val t = biometricHaloProgress.coerceIn(0f, 1f)
+            val env =
+                if (t < 0.18f) {
+                    t / 0.18f
+                } else {
+                    val decay = (1f - t) / 0.82f
+                    decay * decay
+                }
+            val density = resources.displayMetrics.density
+            val outerStroke = (14f * density) * (0.75f + 0.35f * t)
+            val innerStroke = 3.5f * density
+            val rgb = biometricHaloColor and 0x00FFFFFF
+            val outerAlpha = (env * 115f).toInt().coerceIn(0, 255)
+            val innerAlpha = (env * 225f).toInt().coerceIn(0, 255)
+
+            var cornerRadius = 32f * density
+            val topLeftCorner =
+                rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)
+            if (topLeftCorner != null && topLeftCorner.radius > 0) {
+                cornerRadius = topLeftCorner.radius.toFloat()
+            }
+
+            biometricHaloOuterPaint.strokeWidth = outerStroke
+            biometricHaloOuterPaint.color = (outerAlpha shl 24) or rgb
+            val outerHalf = outerStroke * 0.5f
+            canvas.drawRoundRect(
+                outerHalf,
+                outerHalf,
+                width - outerHalf,
+                height - outerHalf,
+                maxOf(0f, cornerRadius - outerHalf),
+                maxOf(0f, cornerRadius - outerHalf),
+                biometricHaloOuterPaint,
+            )
+
+            biometricHaloInnerPaint.strokeWidth = innerStroke
+            biometricHaloInnerPaint.color = (innerAlpha shl 24) or rgb
+            val innerHalf = innerStroke * 0.5f
+            canvas.drawRoundRect(
+                innerHalf,
+                innerHalf,
+                width - innerHalf,
+                height - innerHalf,
+                maxOf(0f, cornerRadius - innerHalf),
+                maxOf(0f, cornerRadius - innerHalf),
+                biometricHaloInnerPaint,
+            )
         }
     }
 }

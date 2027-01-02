@@ -7,7 +7,9 @@ package com.android.systemui.keyguard.ui.binder
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.app.KeyguardManager
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -23,6 +25,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.TextView
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
 import kotlinx.coroutines.DisposableHandle
@@ -43,6 +46,8 @@ object LockscreenClockTextEffects {
     const val KEY_GRADIENT = "custom_ls_clock_gradient"         // 0=off, 1=wallpaper auto, 2=sunset, 3=ocean, 4=aurora
     const val KEY_AUTO_COLOR = "custom_ls_clock_auto_color"     // 0=off, 1=on
     const val KEY_CHARGING_WOBBLE = "custom_ls_clock_charging_wobble" // 0=off, 1=on
+    const val KEY_DEPTH_CLOCK = "custom_ls_depth_clock"         // Settings.Secure: 0=off, 1=on
+    const val KEY_AOD_MORPH = "custom_aod_morph_transition"     // Settings.Secure: 0=off, 1=on (default 1)
 
     private const val STYLE_STOCK = 0
     private const val STYLE_HYPEROS = 1
@@ -67,6 +72,7 @@ object LockscreenClockTextEffects {
         val gradientMode: Int,
         val autoWallpaperColor: Boolean,
         val chargingWobble: Boolean,
+        val depthClock3d: Boolean,
     )
 
     fun readConfig(context: Context): Config {
@@ -83,7 +89,8 @@ object LockscreenClockTextEffects {
             .coerceIn(GRADIENT_OFF, GRADIENT_AURORA)
         val autoColor = Settings.System.getIntForUser(cr, KEY_AUTO_COLOR, 0, UserHandle.USER_CURRENT) == 1
         val wobble = Settings.System.getIntForUser(cr, KEY_CHARGING_WOBBLE, 0, UserHandle.USER_CURRENT) == 1
-        return Config(style, glass, shadow, tilt, offsetX, gradient, autoColor, wobble)
+        val depthClock3d = Settings.Secure.getIntForUser(cr, KEY_DEPTH_CLOCK, 0, UserHandle.USER_CURRENT) == 1
+        return Config(style, glass, shadow, tilt, offsetX, gradient, autoColor, wobble, depthClock3d)
     }
 
     fun observe(context: Context, onChanged: () -> Unit): DisposableHandle {
@@ -112,11 +119,95 @@ object LockscreenClockTextEffects {
                 )
             } catch (_: Exception) {}
         }
+        try {
+            cr.registerContentObserver(
+                Settings.Secure.getUriFor(KEY_DEPTH_CLOCK),
+                false,
+                observer,
+                UserHandle.USER_ALL,
+            )
+        } catch (_: Exception) {}
         return DisposableHandle {
             try {
                 cr.unregisterContentObserver(observer)
             } catch (_: Exception) {}
         }
+    }
+
+    /**
+     * CustomOS #10: Observes screen wake transitions from AOD/Doze to Lockscreen and invokes
+     * [onWakeToLockscreen] on the main thread when `custom_aod_morph_transition == 1`.
+     */
+    fun observeAodWakeMorph(context: Context, onWakeToLockscreen: () -> Unit): DisposableHandle {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent?) {
+                if (Intent.ACTION_SCREEN_ON != intent?.action) return
+                val enabled = runCatching {
+                    Settings.Secure.getIntForUser(
+                        ctx.contentResolver,
+                        KEY_AOD_MORPH,
+                        1,
+                        UserHandle.USER_CURRENT,
+                    ) == 1
+                }.getOrDefault(true)
+                if (!enabled) return
+                val km = ctx.getSystemService(KeyguardManager::class.java)
+                if (km != null && km.isKeyguardLocked) {
+                    onWakeToLockscreen()
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+        try {
+            context.registerReceiver(receiver, filter)
+        } catch (_: Exception) {}
+        return DisposableHandle {
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Applies a smooth elastic scale (0.92f -> 1.0f) and subtle vertical glide (18dp -> 0dp)
+     * to the active lockscreen clock views as the device wakes from AOD/Doze to Lockscreen.
+     */
+    fun playAodToLockscreenMorph(context: Context, clock: ClockController?) {
+        if (clock == null) return
+        val cfg = readConfig(context)
+        val density = context.resources.displayMetrics.density
+        val glidePx = 18f * density
+        val interpolator = OvershootInterpolator(1.05f)
+
+        fun morphView(view: View, isLarge: Boolean) {
+            if (view.visibility != View.VISIBLE) return
+            val targetScaleX = when (cfg.style) {
+                STYLE_HYPEROS -> if (isLarge) 0.90f else 0.96f
+                STYLE_GRAFFITI -> if (isLarge) 1.06f else 1.02f
+                STYLE_FLUX -> if (isLarge) 0.94f else 0.98f
+                else -> 1f
+            }
+            val targetScaleY = when (cfg.style) {
+                STYLE_HYPEROS -> if (isLarge) 1.08f else 1.03f
+                STYLE_GRAFFITI -> if (isLarge) 1.04f else 1.01f
+                STYLE_FLUX -> if (isLarge) 1.12f else 1.04f
+                else -> 1f
+            }
+            view.animate().cancel()
+            view.scaleX = targetScaleX * 0.92f
+            view.scaleY = targetScaleY * 0.92f
+            view.translationY = glidePx
+            view.animate()
+                .scaleX(targetScaleX)
+                .scaleY(targetScaleY)
+                .translationY(0f)
+                .setDuration(420L)
+                .setInterpolator(interpolator)
+                .start()
+        }
+
+        clock.largeClock.layout.views.forEach { morphView(it, isLarge = true) }
+        clock.smallClock.layout.views.forEach { morphView(it, isLarge = false) }
     }
 
     fun apply(context: Context, clock: ClockController?) {
@@ -198,6 +289,13 @@ object LockscreenClockTextEffects {
         view.translationX = if (isLarge) cfg.offsetXDp * density else 0f
         view.scaleX = targetScaleX
         view.scaleY = targetScaleY
+        if (cfg.depthClock3d) {
+            view.translationZ = (if (isLarge) 12f else 6f) * density
+            view.outlineAmbientShadowColor = 0xAA000000.toInt()
+            view.outlineSpotShadowColor = 0xCC000000.toInt()
+        } else {
+            view.translationZ = 0f
+        }
 
         val existingAnim = view.getTag(WOBBLE_TAG_KEY) as? ObjectAnimator
         if (isCharging && isLarge) {
@@ -233,7 +331,12 @@ object LockscreenClockTextEffects {
         wallpaperPalette: Pair<Int, Int>?,
     ) {
         if (view is TextView) {
-            if (cfg.shadow) {
+            if (cfg.depthClock3d) {
+                val radius = (if (isLarge) 18f else 12f) * density
+                val dx = (if (cfg.style == STYLE_GRAFFITI) 3f else 0f) * density
+                val dy = (if (isLarge) 8f else 5f) * density
+                view.setShadowLayer(radius, dx, dy, 0xCC000000.toInt())
+            } else if (cfg.shadow) {
                 val radius = (if (cfg.style == STYLE_GRAFFITI) 14f else 10f) * density
                 val dx = (if (cfg.style == STYLE_GRAFFITI) 3f else 0f) * density
                 val dy = (if (cfg.style == STYLE_GRAFFITI) 6f else 4f) * density

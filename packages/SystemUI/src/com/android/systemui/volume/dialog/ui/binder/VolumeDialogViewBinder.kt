@@ -41,6 +41,8 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.res.R
 import com.android.systemui.util.kotlin.awaitCancellationThenDispose
 import com.android.systemui.util.view.listenToComputeInternalInsets
+import com.android.systemui.custom.CustomAestheticOverlayHelper
+import com.android.systemui.volume.dialog.CustomVolumeMixerHelper
 import com.android.systemui.volume.dialog.captions.ui.viewmodel.VolumeDialogCaptionsButtonViewModel
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
@@ -190,6 +192,9 @@ constructor(
         for (viewBinder in viewBinders) {
             with(viewBinder) { bind(root) }
         }
+        val volumeBackground: View? = root.findViewById(R.id.volume_dialog_background)
+        CustomAestheticOverlayHelper.applyFrostedGlassEdge(root.context, volumeBackground, 28f)
+        CustomVolumeMixerHelper.attach(this, root, viewModel, isVolumeDialogVertical)
     }
 
     private fun CoroutineScope.animateVisibility(

@@ -199,6 +199,14 @@ object KeyguardClockViewBinder {
             }
 
         disposables +=
+            LockscreenClockTextEffects.observeAodWakeMorph(keyguardRootView.context) {
+                LockscreenClockTextEffects.playAodToLockscreenMorph(
+                    keyguardRootView.context,
+                    viewModel.currentClock.value,
+                )
+            }
+
+        disposables +=
             keyguardRootView.repeatWhenAttached {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     viewModel.currentClock.collect { currentClock ->
