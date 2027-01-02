@@ -121,7 +121,8 @@ class BlueOSWallpaperWeather(
             val unlockedNow = keyguardLocked && !locked
             keyguardLocked = locked
             updateRunning()
-            if (unlockedNow || (!running && visible)) {
+            val hasSharp = synchronized(lock) { sharp != null }
+            if (wanted && hasSharp && (unlockedNow || (!running && visible))) {
                 render(::drawFrame)
             }
         }
@@ -138,7 +139,8 @@ class BlueOSWallpaperWeather(
                 if (locked == keyguardLocked) return@post
                 keyguardLocked = locked
                 updateRunning()
-                if (!keyguardLocked && visible) {
+                val hasSharp = synchronized(lock) { sharp != null }
+                if (wanted && hasSharp && !keyguardLocked && visible) {
                     render(::drawFrame)
                 }
             }
@@ -234,7 +236,8 @@ class BlueOSWallpaperWeather(
             val lockChanged = locked != keyguardLocked
             keyguardLocked = locked
             updateRunning()
-            if (visible && !keyguardLocked && lockChanged) {
+            val hasSharp = synchronized(lock) { sharp != null }
+            if (wanted && hasSharp && visible && !keyguardLocked && lockChanged) {
                 render(::drawFrame)
             }
         }
