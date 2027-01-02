@@ -109,6 +109,49 @@ public class NotificationShadeWindowView extends WindowRootView {
     private int mPulseBars = 28;
     private boolean mPulseRounded = true;
 
+    // Top 2dp Ambient Progress Line
+    private boolean mProgressLineEnabled = true;
+    private boolean mIsBatteryCharging = false;
+    private float mBatteryLevelFraction = 0f;
+    private int mProgressLineAccentColor = 0xFF38BDF8;
+    private final android.graphics.Paint mProgressLinePaint =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private android.graphics.LinearGradient mProgressLineShader;
+    private int mProgressLineShaderW = 0;
+    private int mProgressLineShaderColor = 0;
+    private final Runnable mProgressLineTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mProgressLineEnabled && computeMediaProgressFraction() >= 0f) {
+                android.os.PowerManager pm =
+                        getContext().getSystemService(android.os.PowerManager.class);
+                if (pm == null || pm.isInteractive()) {
+                    invalidate();
+                    postDelayed(this, 500L);
+                    return;
+                }
+            }
+            updateCustomDrawState();
+        }
+    };
+
+    // Minimal Edge Volume Line
+    private boolean mEdgeVolumeLineEnabled = true;
+    private long mVolumeBarStartMs = 0L;
+    private float mVolumeBarFraction = 0f;
+    private int mVolumeBarAccentColor = 0xFF1B6EF3;
+    private final android.graphics.Paint mVolumeBarPaint =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+    // Optional Touch Glow
+    private boolean mTouchGlowEnabled = false;
+    private long mTouchGlowStartMs = 0L;
+    private float mTouchGlowX = 0f;
+    private float mTouchGlowY = 0f;
+    private int mTouchGlowAccentColor = 0xFF1B6EF3;
+    private final android.graphics.Paint mTouchGlowPaint =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
     public NotificationShadeWindowView(Context context, AttributeSet attrs) {
         super(context, attrs);
         setMotionEventSplittingEnabled(false);
@@ -147,11 +190,79 @@ public class NotificationShadeWindowView extends WindowRootView {
                 cr, "custom_pulse_bars", 28, android.os.UserHandle.USER_CURRENT);
         mPulseRounded = android.provider.Settings.Secure.getIntForUser(
                 cr, "custom_pulse_rounded", 1, android.os.UserHandle.USER_CURRENT) == 1;
+        mProgressLineEnabled = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_statusbar_progress_line", 1, android.os.UserHandle.USER_CURRENT) == 1;
+        mEdgeVolumeLineEnabled = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_edge_volume_line", 1, android.os.UserHandle.USER_CURRENT) == 1;
+        mTouchGlowEnabled = android.provider.Settings.Secure.getIntForUser(
+                cr, "custom_touch_glow", 0, android.os.UserHandle.USER_CURRENT) == 1;
+        int resolvedAccent = resolveCustomAccentColor(ctx);
+        mProgressLineAccentColor = resolvedAccent;
+        mTouchGlowAccentColor = resolvedAccent;
+        if (!mEdgeVolumeLineEnabled) {
+            mVolumeBarStartMs = 0L;
+        }
+        if (!mTouchGlowEnabled) {
+            mTouchGlowStartMs = 0L;
+            mTouchGlowPaint.setShader(null);
+        }
         if (mPulseView != null) {
-            mPulseView.configure(mPulseBars, mPulseColorMode, mPulseRounded, resolveCustomAccentColor(ctx));
+            mPulseView.configure(mPulseBars, mPulseColorMode, mPulseRounded, resolvedAccent);
         }
         applyLockMediaArtBlur();
         updateLockMediaArt();
+        updateCustomDrawState();
+    }
+
+    private float computeMediaProgressFraction() {
+        if (mTrackedMediaController == null) return -1f;
+        android.media.session.PlaybackState st = mTrackedMediaController.getPlaybackState();
+        if (st == null || st.getState() != android.media.session.PlaybackState.STATE_PLAYING) {
+            return -1f;
+        }
+        android.media.MediaMetadata meta = mTrackedMediaController.getMetadata();
+        long duration = meta != null
+                ? meta.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) : 0L;
+        if (duration <= 0L) return -1f;
+        long pos = st.getPosition();
+        long updateTime = st.getLastPositionUpdateTime();
+        if (updateTime > 0L) {
+            long delta = android.os.SystemClock.elapsedRealtime() - updateTime;
+            if (delta > 0L) {
+                pos += (long) (delta * st.getPlaybackSpeed());
+            }
+        }
+        return Math.max(0f, Math.min(1f, pos / (float) duration));
+    }
+
+    private boolean isAmbientProgressLineActive() {
+        if (!mProgressLineEnabled) return false;
+        android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
+        if (pm != null && !pm.isInteractive()) return false;
+        return mIsBatteryCharging || mChargePulseStartMs > 0L || computeMediaProgressFraction() >= 0f;
+    }
+
+    private boolean hasActiveCustomDraw() {
+        return mEdgePulseStartMs > 0L
+                || mChargePulseStartMs > 0L
+                || mVolumeBarStartMs > 0L
+                || mTouchGlowStartMs > 0L
+                || isAmbientProgressLineActive();
+    }
+
+    private void updateCustomDrawState() {
+        boolean active = hasActiveCustomDraw();
+        setWillNotDraw(!DEBUG && !active);
+        if (active) {
+            invalidate();
+        }
+        removeCallbacks(mProgressLineTick);
+        if (mProgressLineEnabled && computeMediaProgressFraction() >= 0f) {
+            android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
+            if (pm == null || pm.isInteractive()) {
+                postDelayed(mProgressLineTick, 500L);
+            }
+        }
     }
 
     private void applyLockMediaArtBlur() {
@@ -194,6 +305,7 @@ public class NotificationShadeWindowView extends WindowRootView {
             } catch (Throwable ignored) { }
         }
         updateLockMediaArt();
+        updateCustomDrawState();
     }
 
     private void updateLockMediaArt() {
@@ -302,19 +414,72 @@ public class NotificationShadeWindowView extends WindowRootView {
                 public void onReceive(Context ctx, android.content.Intent intent) {
                     String action = intent != null ? intent.getAction() : null;
                     if (android.content.Intent.ACTION_POWER_CONNECTED.equals(action)) {
+                        mIsBatteryCharging = true;
+                        mProgressLineAccentColor = resolveCustomAccentColor(ctx);
                         if (mChargingPulseEnabled) {
-                            mChargeAccentColor = resolveCustomAccentColor(ctx);
+                            mChargeAccentColor = mProgressLineAccentColor;
                             mChargePulseStartMs = android.os.SystemClock.uptimeMillis();
                             setWillNotDraw(false);
                             postInvalidateOnAnimation();
+                        } else {
+                            updateCustomDrawState();
                         }
+                    } else if (android.content.Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
+                        mIsBatteryCharging = false;
+                        updateCustomDrawState();
+                    } else if (android.content.Intent.ACTION_BATTERY_CHANGED.equals(action)) {
+                        int status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+                        int plugged = intent.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0);
+                        mIsBatteryCharging =
+                                status == android.os.BatteryManager.BATTERY_STATUS_CHARGING
+                                || (status == android.os.BatteryManager.BATTERY_STATUS_FULL
+                                        && plugged != 0);
+                        int level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                        int scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+                        if (level >= 0 && scale > 0) {
+                            mBatteryLevelFraction = Math.max(0f, Math.min(1f, level / (float) scale));
+                        }
+                        if (mProgressLineEnabled) {
+                            updateCustomDrawState();
+                        }
+                    } else if ("android.media.VOLUME_CHANGED_ACTION".equals(action)) {
+                        if (!mEdgeVolumeLineEnabled) return;
+                        int streamType = intent.getIntExtra(
+                                "android.media.EXTRA_VOLUME_STREAM_TYPE",
+                                android.media.AudioManager.STREAM_MUSIC);
+                        int vol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1);
+                        android.media.AudioManager am =
+                                ctx.getSystemService(android.media.AudioManager.class);
+                        if (am != null) {
+                            int max = am.getStreamMaxVolume(streamType);
+                            int min = am.getStreamMinVolume(streamType);
+                            if (vol < 0) {
+                                vol = am.getStreamVolume(streamType);
+                            }
+                            if (max > min) {
+                                mVolumeBarFraction = Math.max(0f,
+                                        Math.min(1f, (vol - min) / (float) (max - min)));
+                            } else {
+                                mVolumeBarFraction = vol > 0 ? 1f : 0f;
+                            }
+                        }
+                        mVolumeBarAccentColor = resolveCustomAccentColor(ctx);
+                        mVolumeBarStartMs = android.os.SystemClock.uptimeMillis();
+                        setWillNotDraw(false);
+                        postInvalidateOnAnimation();
                     } else {
-                        post(() -> updateLockMediaArt());
+                        post(() -> {
+                            updateLockMediaArt();
+                            updateCustomDrawState();
+                        });
                     }
                 }
             };
             android.content.IntentFilter sysFilter = new android.content.IntentFilter();
             sysFilter.addAction(android.content.Intent.ACTION_POWER_CONNECTED);
+            sysFilter.addAction(android.content.Intent.ACTION_POWER_DISCONNECTED);
+            sysFilter.addAction(android.content.Intent.ACTION_BATTERY_CHANGED);
+            sysFilter.addAction("android.media.VOLUME_CHANGED_ACTION");
             sysFilter.addAction(android.content.Intent.ACTION_SCREEN_ON);
             sysFilter.addAction(android.content.Intent.ACTION_SCREEN_OFF);
             sysFilter.addAction(android.content.Intent.ACTION_USER_PRESENT);
@@ -353,16 +518,34 @@ public class NotificationShadeWindowView extends WindowRootView {
             cr.registerContentObserver(
                     android.provider.Settings.Secure.getUriFor("custom_pulse_rounded"),
                     false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_statusbar_progress_line"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_edge_volume_line"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_touch_glow"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
+            cr.registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor("custom_monet_accent_color"),
+                    false, mCustomLockVisualObserver, android.os.UserHandle.USER_ALL);
         }
         if (mSessionsListener == null) {
             mMediaCallback = new android.media.session.MediaController.Callback() {
                 @Override
                 public void onMetadataChanged(android.media.MediaMetadata metadata) {
-                    post(() -> updateLockMediaArt());
+                    post(() -> {
+                        updateLockMediaArt();
+                        updateCustomDrawState();
+                    });
                 }
                 @Override
                 public void onPlaybackStateChanged(android.media.session.PlaybackState state) {
-                    post(() -> updateLockMediaArt());
+                    post(() -> {
+                        updateLockMediaArt();
+                        updateCustomDrawState();
+                    });
                 }
             };
             mSessionsListener = controllers -> post(() -> bindActiveMediaController(controllers));
@@ -376,7 +559,7 @@ public class NotificationShadeWindowView extends WindowRootView {
             }
         }
         readCustomLockVisualSettings();
-        setWillNotDraw(!DEBUG);
+        updateCustomDrawState();
         if (enableViewCaptureTracing()) {
             mViewCaptureCloseable = ViewCaptureFactory.getInstance(getContext())
                 .startCapture(getRootView(), ".NotificationShadeWindowView");
@@ -419,11 +602,16 @@ public class NotificationShadeWindowView extends WindowRootView {
         if (mPulseView != null) {
             mPulseView.setActive(false);
         }
-        if (mEdgePulseStartMs > 0L || mChargePulseStartMs > 0L) {
+        removeCallbacks(mProgressLineTick);
+        if (mEdgePulseStartMs > 0L || mChargePulseStartMs > 0L
+                || mVolumeBarStartMs > 0L || mTouchGlowStartMs > 0L) {
             mEdgePulseStartMs = 0L;
             mChargePulseStartMs = 0L;
-            setWillNotDraw(!DEBUG);
+            mVolumeBarStartMs = 0L;
+            mTouchGlowStartMs = 0L;
+            mTouchGlowPaint.setShader(null);
         }
+        setWillNotDraw(!DEBUG);
         dismissEdgePreviewOverlay();
         if (mViewCaptureCloseable != null) {
             mViewCaptureCloseable.close();
@@ -436,6 +624,13 @@ public class NotificationShadeWindowView extends WindowRootView {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (mTouchGlowEnabled && ev != null && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            mTouchGlowX = ev.getX();
+            mTouchGlowY = ev.getY();
+            mTouchGlowStartMs = android.os.SystemClock.uptimeMillis();
+            setWillNotDraw(false);
+            postInvalidateOnAnimation();
+        }
         Boolean result = mInteractionEventHandler.handleDispatchTouchEvent(ev);
 
         result = result != null ? result : super.dispatchTouchEvent(ev);
@@ -587,9 +782,101 @@ public class NotificationShadeWindowView extends WindowRootView {
                 mChargePulseStartMs = 0L;
             }
         }
+        if (mProgressLineEnabled && getWidth() > 0) {
+            android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
+            if (pm == null || pm.isInteractive()) {
+                float progress = computeMediaProgressFraction();
+                if (progress < 0f && (mIsBatteryCharging || mChargePulseStartMs > 0L)) {
+                    progress = mBatteryLevelFraction;
+                }
+                if (progress >= 0f) {
+                    float density = getResources().getDisplayMetrics().density;
+                    float heightPx = 2f * density;
+                    float lineW = Math.max(heightPx, getWidth() * Math.max(0.02f, progress));
+                    int accent = mProgressLineAccentColor;
+                    int roundedW = Math.round(lineW);
+                    if (mProgressLineShader == null
+                            || mProgressLineShaderW != roundedW
+                            || mProgressLineShaderColor != accent) {
+                        mProgressLineShaderW = roundedW;
+                        mProgressLineShaderColor = accent;
+                        int startColor = (0x99 << 24) | (accent & 0x00FFFFFF);
+                        int midColor = (0xEE << 24) | (accent & 0x00FFFFFF);
+                        mProgressLineShader = new android.graphics.LinearGradient(
+                                0f, 0f, Math.max(1f, lineW), 0f,
+                                new int[]{startColor, midColor, 0xFFFFFFFF},
+                                new float[]{0f, 0.85f, 1f},
+                                android.graphics.Shader.TileMode.CLAMP);
+                    }
+                    mProgressLinePaint.setShader(mProgressLineShader);
+                    canvas.drawRect(0f, 0f, lineW, heightPx, mProgressLinePaint);
+                }
+            }
+        }
+        if (mVolumeBarStartMs > 0L) {
+            long elapsed = android.os.SystemClock.uptimeMillis() - mVolumeBarStartMs;
+            if (elapsed < 1400L && mEdgeVolumeLineEnabled && getWidth() > 0 && getHeight() > 0) {
+                float alphaFactor;
+                if (elapsed < 120L) {
+                    alphaFactor = elapsed / 120f;
+                } else if (elapsed < 950L) {
+                    alphaFactor = 1f;
+                } else {
+                    float fadeT = (elapsed - 950L) / 450f;
+                    alphaFactor = (1f - fadeT) * (1f - fadeT);
+                }
+                float density = getResources().getDisplayMetrics().density;
+                float barWidth = 3f * density;
+                float rightMargin = 2f * density;
+                float top = getHeight() * 0.22f;
+                float bottom = getHeight() * 0.46f;
+                float trackHeight = bottom - top;
+                float left = getWidth() - rightMargin - barWidth;
+                float right = getWidth() - rightMargin;
+                float radius = barWidth * 0.5f;
+
+                int trackAlpha = Math.max(0, Math.min(255, (int) (alphaFactor * 72f)));
+                mVolumeBarPaint.setColor((trackAlpha << 24) | 0x00FFFFFF);
+                canvas.drawRoundRect(left, top, right, bottom, radius, radius, mVolumeBarPaint);
+
+                float fillHeight = trackHeight * mVolumeBarFraction;
+                if (fillHeight > 0.5f) {
+                    int fillAlpha = Math.max(0, Math.min(255, (int) (alphaFactor * 240f)));
+                    mVolumeBarPaint.setColor(
+                            (fillAlpha << 24) | (mVolumeBarAccentColor & 0x00FFFFFF));
+                    canvas.drawRoundRect(
+                            left, bottom - fillHeight, right, bottom, radius, radius, mVolumeBarPaint);
+                }
+                keepAnimating = true;
+            } else {
+                mVolumeBarStartMs = 0L;
+            }
+        }
+        if (mTouchGlowStartMs > 0L) {
+            long elapsed = android.os.SystemClock.uptimeMillis() - mTouchGlowStartMs;
+            if (elapsed < 360L && mTouchGlowEnabled) {
+                float t = elapsed / 360f;
+                float eased = 1f - (1f - t) * (1f - t);
+                float density = getResources().getDisplayMetrics().density;
+                float radius = Math.max(1f, (28f * density) * (0.35f + 0.65f * eased));
+                int centerAlpha = Math.max(0, Math.min(255, (int) ((1f - t) * (1f - t) * 120f)));
+                int midAlpha = Math.max(0, Math.min(255, (int) ((1f - t) * (1f - t) * 48f)));
+                int rgb = mTouchGlowAccentColor & 0x00FFFFFF;
+                mTouchGlowPaint.setShader(new android.graphics.RadialGradient(
+                        mTouchGlowX, mTouchGlowY, radius,
+                        new int[]{(centerAlpha << 24) | rgb, (midAlpha << 24) | rgb, rgb},
+                        new float[]{0f, 0.55f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP));
+                canvas.drawCircle(mTouchGlowX, mTouchGlowY, radius, mTouchGlowPaint);
+                keepAnimating = true;
+            } else {
+                mTouchGlowStartMs = 0L;
+                mTouchGlowPaint.setShader(null);
+            }
+        }
         if (keepAnimating) {
             postInvalidateOnAnimation();
-        } else if (mEdgePulseStartMs == 0L && mChargePulseStartMs == 0L) {
+        } else if (!hasActiveCustomDraw()) {
             setWillNotDraw(!DEBUG);
         }
     }

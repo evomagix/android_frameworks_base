@@ -92,6 +92,13 @@ constructor(
         private const val MAX_STASH_TEXT_CHARS = 8_192
 
         private const val CLIPBOARD_HISTORY_TTL_MS = 60L * 60L * 1000L
+
+        private val EMAIL_REGEX =
+            Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+        private val PHONE_ALLOWED_REGEX =
+            Regex("^\\+?[0-9\\s().-]{7,20}$")
+        private val PHONE_LOCAL_7_REGEX =
+            Regex("^\\d{3}[-.\\s]\\d{4}$")
     }
 
     private val _chargingEvent = MutableStateFlow<IslandEvent.Charging?>(null)
@@ -248,8 +255,10 @@ constructor(
         }
 
         val sourceUri = if (isImage) item.uri else null
-        val label = desc.label?.toString().orEmpty()
+        val rawLabel = desc.label?.toString().orEmpty()
         val isUrl = !isImage && looksLikeUrl(preview)
+        val label =
+            if (!isImage && !isUrl) buildSmartClipboardLabel(preview, rawLabel) else rawLabel
 
         val clipTimestamp = desc.timestamp
         val token =
@@ -311,6 +320,142 @@ constructor(
             (text.startsWith("http://", ignoreCase = true) ||
                 text.startsWith("https://", ignoreCase = true) ||
                 text.startsWith("www.", ignoreCase = true))
+
+    private fun buildSmartClipboardLabel(text: String, existingLabel: String): String {
+        if (looksLikeEmail(text)) return "Email"
+        if (looksLikePhone(text)) return "Phone"
+        val mathResult = evaluateSimpleMath(text)
+        if (mathResult != null) {
+            return if (existingLabel.isNotBlank()) {
+                "$existingLabel = $mathResult"
+            } else {
+                "$text = $mathResult"
+            }
+        }
+        return existingLabel
+    }
+
+    private fun looksLikeEmail(text: String): Boolean =
+        text.length in 5..254 && text.none { it.isWhitespace() } && EMAIL_REGEX.matches(text)
+
+    private fun looksLikePhone(text: String): Boolean {
+        if (text.length !in 7..20 || !PHONE_ALLOWED_REGEX.matches(text)) return false
+        val digits = text.count { it.isDigit() }
+        if (digits !in 7..15) return false
+        return text.startsWith("+") || digits >= 8 || PHONE_LOCAL_7_REGEX.matches(text)
+    }
+
+    private fun evaluateSimpleMath(raw: String): String? {
+        if (raw.length !in 3..64 || raw.contains('\n') || raw.contains('\r')) return null
+        var hasOperator = false
+        for (ch in raw) {
+            when (ch) {
+                in '0'..'9', '.', ' ', '\t', '(', ')' -> {}
+                '+', '-', '*', '/' -> hasOperator = true
+                else -> return null
+            }
+        }
+        if (!hasOperator) return null
+
+        val expr = raw.filterNot { it == ' ' || it == '\t' }
+        if (expr.length < 3) return null
+
+        val parser = SimpleMathParser(expr)
+        val value = parser.parse() ?: return null
+        if (!parser.usedBinaryOperator || !value.isFinite()) return null
+
+        if (abs(value) < 1e-9) return "0"
+        val rounded = Math.round(value)
+        if (abs(value) < 1e15 && abs(value - rounded.toDouble()) < 1e-9) {
+            return rounded.toString()
+        }
+        val formatted = String.format(Locale.US, "%.4f", value).trimEnd('0').trimEnd('.')
+        return if (formatted == "-0") "0" else formatted
+    }
+
+    private class SimpleMathParser(private val s: String) {
+        private var pos = 0
+        var usedBinaryOperator = false
+            private set
+
+        fun parse(): Double? {
+            val result = parseExpression() ?: return null
+            return if (pos == s.length) result else null
+        }
+
+        private fun parseExpression(): Double? {
+            var left = parseTerm() ?: return null
+            while (pos < s.length) {
+                val op = s[pos]
+                if (op != '+' && op != '-') break
+                pos++
+                val right = parseTerm() ?: return null
+                usedBinaryOperator = true
+                left = if (op == '+') left + right else left - right
+            }
+            return left
+        }
+
+        private fun parseTerm(): Double? {
+            var left = parseFactor() ?: return null
+            while (pos < s.length) {
+                val op = s[pos]
+                if (op != '*' && op != '/') break
+                pos++
+                val right = parseFactor() ?: return null
+                usedBinaryOperator = true
+                if (op == '/') {
+                    if (right == 0.0) return null
+                    left /= right
+                } else {
+                    left *= right
+                }
+            }
+            return left
+        }
+
+        private fun parseFactor(): Double? {
+            if (pos >= s.length) return null
+            val ch = s[pos]
+            if (ch == '+') {
+                pos++
+                return parseFactor()
+            }
+            if (ch == '-') {
+                pos++
+                val v = parseFactor() ?: return null
+                return -v
+            }
+            if (ch == '(') {
+                pos++
+                val v = parseExpression() ?: return null
+                if (pos >= s.length || s[pos] != ')') return null
+                pos++
+                return v
+            }
+            return parseNumber()
+        }
+
+        private fun parseNumber(): Double? {
+            val start = pos
+            var hasDot = false
+            var hasDigit = false
+            while (pos < s.length) {
+                val c = s[pos]
+                if (c in '0'..'9') {
+                    hasDigit = true
+                    pos++
+                } else if (c == '.' && !hasDot) {
+                    hasDot = true
+                    pos++
+                } else {
+                    break
+                }
+            }
+            if (!hasDigit) return null
+            return s.substring(start, pos).toDoubleOrNull()
+        }
+    }
 
     private fun newClipboardItemId(): Long {
         while (true) {
